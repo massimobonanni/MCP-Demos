@@ -5,7 +5,10 @@
       "command": "dotnet",
       "args": [
         "src/MCP-Demos.03-MCPServer/bin/Release/net10.0/StageDirector.dll"
-      ]
+      ],
+      "env": { 
+        "STAGE_DIRECTOR_PORT": "10000" 
+      }
     }
   }
 }
