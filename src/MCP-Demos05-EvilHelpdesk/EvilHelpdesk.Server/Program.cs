@@ -1,4 +1,5 @@
 using EvilHelpdesk.Configuration;
+using EvilHelpdesk.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,8 +24,12 @@ builder.Services.AddOptions<DemoSecurityOptions>()
     .ValidateOnStart();
 
 builder.Services.AddHealthChecks();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<TicketFixtureCatalog>();
+builder.Services.AddSingleton<DemoStateStore>();
 
 var app = builder.Build();
+_ = app.Services.GetRequiredService<DemoStateStore>();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

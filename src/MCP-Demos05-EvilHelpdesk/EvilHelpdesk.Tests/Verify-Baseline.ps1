@@ -1,13 +1,13 @@
 #Requires -Version 7.5
 [CmdletBinding()]
 param(
-    [string] $PublishDirectory = (Join-Path $PSScriptRoot '..\bin\Release\net10.0\publish')
+    [string] $PublishDirectory = (Join-Path $PSScriptRoot '..\EvilHelpdesk.Server\bin\Release\net10.0\publish')
 )
 
 $ErrorActionPreference = 'Stop'
-$projectDirectory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$projectDirectory = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\EvilHelpdesk.Server')).Path
 $publishDirectory = (Resolve-Path -LiteralPath $PublishDirectory).Path
-$dll = Join-Path $publishDirectory 'EvilHelpdesk.dll'
+$dll = Join-Path $publishDirectory 'EvilHelpdesk.Server.dll'
 $mcpToken = [guid]::NewGuid().ToString()
 $operatorCredential = [guid]::NewGuid().ToString()
 

@@ -19,6 +19,7 @@
   <ItemGroup>
     <Content Update="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="EvilHelpdesk.Tests" />
   </ItemGroup>
 
 </Project>

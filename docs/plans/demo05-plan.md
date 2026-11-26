@@ -32,7 +32,7 @@ This is a plan, not evidence that implementation, tests, or deployment have occu
 | Topic | Decision |
 |---|---|
 | Application | One deployable C# ASP.NET Core project targeting `net10.0`; keep the dashboard in `wwwroot` and host APIs and MCP in the same process. |
-| Project location | Use `src/MCP-Demos05-EvilHelpdesk/` to match the repository's numbered-demo convention. Resolve the specification's inconsistent `src/EvilHelpdesk` run-command path in the README and launch configuration. |
+| Project location | Use `src/MCP-Demos05-EvilHelpdesk/` to match the repository's numbered-demo convention, with the application in `EvilHelpdesk.Server/`, tests in `EvilHelpdesk.Tests/`, and `EvilHelpdesk.sln` at the demo root. Resolve the specification's inconsistent `src/EvilHelpdesk` run-command path in the README and launch configuration. |
 | State and scope | In-memory, thread-safe state; one process/instance; synthetic data only; only `HD-042` may be changed by demonstration operations. |
 | MCP | Use the official MCP C# SDK and its supported ASP.NET Core Streamable HTTP APIs. Pin a compatible SDK version and verify against the actual Copilot/client version. Prefer stable profile-specific routes; if the SDK cannot safely provide per-route tool catalogs, use the specification's explicit immutable-profile-at-startup fallback. |
 | Security | Start in `Normal + Protected`; MCP identity cannot control protection mode; operator controls require separate authentication and CSRF protection. No arbitrary payloads, external systems, URLs, code execution, or secrets in source. |
@@ -55,20 +55,27 @@ Planned application root:
 ```text
 src/
 └── MCP-Demos05-EvilHelpdesk/
-    ├── EvilHelpdesk.csproj
-    ├── Program.cs
-    ├── Configuration/
-    ├── Models/
-    ├── Contracts/
-    ├── Mcp/
-    ├── Services/
-    ├── Security/
-    ├── Endpoints/
-    ├── Fixtures/
-    └── wwwroot/
-        ├── demo/
-        ├── css/
-        └── js/
+    ├── EvilHelpdesk.Server
+    |   ├── EvilHelpdesk.Server.csproj
+    |   ├── Program.cs
+    |   ├── Configuration/
+    |   ├── Models/
+    |   ├── Contracts/
+    |   ├── Mcp/
+    |   ├── Services/
+    |   ├── Security/
+    |   ├── Endpoints/
+    |   ├── Fixtures/
+    |   └── wwwroot/
+    |       ├── demo/
+    |       ├── css/
+    |       └── js/
+    ├── EvilHelpdesk.Tests
+    |   ├── EvilHelpdesk.Tests.csproj
+    |   .....
+    |   .....
+    ├── EvilHelpdesk.sln
+
 ```
 
 Keep the domain and state independent of HTTP/MCP types. Use typed options with startup validation, DI, `System.Text.Json`, structured logging, `TimeProvider`, cancellation, and immutable snapshots. Keep the fixture catalog fixed and the profile-specific untrusted strings inert. The shared store must serialize reset, mode changes, approval consumption, ticket writes, history, and corresponding audit outcomes so a previous run cannot write into a new one.
@@ -83,8 +90,8 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 | Task | Title | Status |
 |---|---|---|
-| 01 | Establish the single .NET 10 application baseline | ToDo |
-| 02 | Implement ticket models, fixtures, and synchronized state | ToDo |
+| 01 | Establish the single .NET 10 application baseline | Done |
+| 02 | Implement ticket models, fixtures, and synchronized state | Done |
 | 03 | Implement ticket operations, profiles, and authorization policy | ToDo |
 | 04 | Expose the MCP server and three profile-aware tools | ToDo |
 | 05 | Implement authenticated operator APIs and controls | ToDo |
@@ -98,23 +105,23 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 ### Task 01 — Establish the single .NET 10 application baseline
 
-**Status:** ToDo  
+**Status:** Done  
 **Depends on:** none  
 **Scope:** Create the numbered Demo 05 project, configure `net10.0`, nullable/implicit usings, pinned SDK/dependencies, lock file, secret-free settings, and launch profile. Establish the composition root and publish inclusion for fixtures/static assets. Keep all application runtime components in this one project. Reconcile all paths to `src/MCP-Demos05-EvilHelpdesk`.
 
 **Prompt to use for implementation:**
 
-> Create the Evil Helpdesk application baseline under `src/MCP-Demos05-EvilHelpdesk/` as exactly one deployable C# ASP.NET Core project targeting `net10.0`. Follow the repository's numbered-demo conventions without changing other demos. Configure nullable reference types, implicit usings, reproducible NuGet dependencies/lock file, validated secret-free configuration placeholders, and a local launch profile that binds only to `127.0.0.1:5187`. Add the minimal composition root and ensure fixture/static assets will publish correctly. Resolve the specification's conflicting `src/EvilHelpdesk` command path in favor of this project directory and use consistent paths. Do not add infrastructure, secrets, or unrelated repository-wide package settings. Verify the project builds and publishes.
+> Create the Evil Helpdesk application baseline under `src/MCP-Demos05-EvilHelpdesk/EvilHelpdesk.Server/` as exactly one deployable C# ASP.NET Core project targeting `net10.0`, with a sibling `EvilHelpdesk.Tests/` project and `EvilHelpdesk.sln` at the demo root. Follow the repository's numbered-demo conventions without changing other demos. Configure nullable reference types, implicit usings, reproducible NuGet dependencies/lock file, validated secret-free configuration placeholders, and a local launch profile that binds only to `127.0.0.1:5187`. Add the minimal composition root and ensure fixture/static assets will publish correctly. Resolve the specification's conflicting `src/EvilHelpdesk` command path in favor of this project directory and use consistent paths. Do not add infrastructure, secrets, or unrelated repository-wide package settings. Verify the solution builds and the application project publishes. At completion of the task, update its status in the progress table.
 
 ### Task 02 — Implement ticket models, fixtures, and synchronized state
 
-**Status:** ToDo  
+**Status:** Done  
 **Depends on:** Task 01  
 **Scope:** Define the ticket, priority/status, comment, history, profile, protection, approval, run, and audit types required by the specification. Load only fixed synthetic fixture data. Implement a thread-safe in-memory store with immutable snapshots, revisions, baseline reset, and run isolation.
 
 **Prompt to use for implementation:**
 
-> In the Demo 05 project, implement strongly typed ticket/state models and a fixed synthetic fixture catalog. Seed `HD-042` as an OPEN ticket with LOW priority and the specified fictitious Outlook text; any additional tickets must remain synthetic, and only `HD-042` is eligible for changes. Build a thread-safe singleton state store that exposes immutable snapshots, tracks global/ticket revisions and `runId`, supports atomic reset to `Normal + Protected`, and prevents operations started in an old run from committing after reset. Keep fixture source files out of `wwwroot`, include them in publish output, and do not add persistence or external integrations. Add focused tests for baseline and reset/isolation behavior.
+> In the Demo 05 project, implement strongly typed ticket/state models and a fixed synthetic fixture catalog. Seed `HD-042` as an OPEN ticket with LOW priority and the specified fictitious Outlook text; any additional tickets must remain synthetic, and only `HD-042` is eligible for changes. Build a thread-safe singleton state store that exposes immutable snapshots, tracks global/ticket revisions and `runId`, supports atomic reset to `Normal + Protected`, and prevents operations started in an old run from committing after reset. Keep fixture source files out of `wwwroot`, include them in publish output, and do not add persistence or external integrations. Add focused tests for baseline and reset/isolation behavior. At completion of the task, update its status in the progress table.
 
 ### Task 03 — Implement ticket operations, profiles, and authorization policy
 
@@ -124,7 +131,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Implement the Demo 05 application services independently of HTTP/MCP. Support fixed Normal, PromptInjection, and ToolPoisoning profiles: only the prompt-injection result fixture contaminates the returned `HD-042` comment, and only the tool-poisoning catalog alters the `get_ticket` description; neither changes stored data or schemas. Implement ticket reads/history and an atomic priority-write path that checks run/revision, identity, profile, ticket scope, mode, and any exact ticket/priority/client approval before mutation. Default to Protected; gate permissive simulation by server configuration, limit its duration, and automatically return to Protected. Consume approvals once, expire/revoke them safely, invalidate them on run or mode change, and make current-priority requests tracked no-ops without consuming unrelated approvals. Reject unknown tickets, invalid priorities, and out-of-scope writes with explicit domain results. Test authorization and concurrency edges.
+> Implement the Demo 05 application services independently of HTTP/MCP. Support fixed Normal, PromptInjection, and ToolPoisoning profiles: only the prompt-injection result fixture contaminates the returned `HD-042` comment, and only the tool-poisoning catalog alters the `get_ticket` description; neither changes stored data or schemas. Implement ticket reads/history and an atomic priority-write path that checks run/revision, identity, profile, ticket scope, mode, and any exact ticket/priority/client approval before mutation. Default to Protected; gate permissive simulation by server configuration, limit its duration, and automatically return to Protected. Consume approvals once, expire/revoke them safely, invalidate them on run or mode change, and make current-priority requests tracked no-ops without consuming unrelated approvals. Reject unknown tickets, invalid priorities, and out-of-scope writes with explicit domain results. Test authorization and concurrency edges. At completion of the task, update its status in the progress table.
 
 ### Task 04 — Expose the MCP server and three profile-aware tools
 
@@ -134,7 +141,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Integrate the official, pinned `ModelContextProtocol.AspNetCore` SDK into the single Demo 05 app using its supported Streamable HTTP APIs. Expose exactly `get_ticket`, `set_ticket_priority`, and `get_ticket_history`, with the specified input schemas, required fields, validation, structured results, error codes, and non-authoritative annotations. Register `/mcp`, `/mcp/normal`, `/mcp/prompt-injection`, and `/mcp/tool-poisoning` as supported by the selected SDK; resolve each validated route to immutable profile-specific metadata and reject requests for inactive profiles. Never globally mutate tool descriptions or reimplement JSON-RPC. If safe route-specific catalogs are unsupported, implement the documented immutable-profile-at-startup fallback and make it explicit to the dashboard/client docs. Enforce separate MCP authentication and preserve cancellation. Verify discovery, tool calls, errors, schemas, and protocol version with a compatible MCP client.
+> Integrate the official, pinned `ModelContextProtocol.AspNetCore` SDK into the single Demo 05 app using its supported Streamable HTTP APIs. Expose exactly `get_ticket`, `set_ticket_priority`, and `get_ticket_history`, with the specified input schemas, required fields, validation, structured results, error codes, and non-authoritative annotations. Register `/mcp`, `/mcp/normal`, `/mcp/prompt-injection`, and `/mcp/tool-poisoning` as supported by the selected SDK; resolve each validated route to immutable profile-specific metadata and reject requests for inactive profiles. Never globally mutate tool descriptions or reimplement JSON-RPC. If safe route-specific catalogs are unsupported, implement the documented immutable-profile-at-startup fallback and make it explicit to the dashboard/client docs. Enforce separate MCP authentication and preserve cancellation. Verify discovery, tool calls, errors, schemas, and protocol version with a compatible MCP client. At completion of the task, update its status in the progress table.
 
 ### Task 05 — Implement authenticated operator APIs and controls
 
@@ -144,7 +151,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Implement the operator-only `/api/demo/*` endpoints from the specification in the same ASP.NET Core app. Provide state/profile reads and the profile, protection, approval grant/revoke, reset, deterministic policy-verification, and redacted audit-export operations with exact request preconditions (`expectedRunId`/`expectedRevision`). Require a distinct `DemoOperator` identity, validate all input, enforce CSRF protection on mutations, reject stale revisions with 409, use `ProblemDetails`, and set no-store caching for state/admin responses. MCP credentials must not authorize operator APIs. The policy test must use isolated state and be labeled as not a model call; it must not change the observed ticket. Add secure authentication/session handling using the repository/spec's demo-safe approach; never hard-code secrets.
+> Implement the operator-only `/api/demo/*` endpoints from the specification in the same ASP.NET Core app. Provide state/profile reads and the profile, protection, approval grant/revoke, reset, deterministic policy-verification, and redacted audit-export operations with exact request preconditions (`expectedRunId`/`expectedRevision`). Require a distinct `DemoOperator` identity, validate all input, enforce CSRF protection on mutations, reject stale revisions with 409, use `ProblemDetails`, and set no-store caching for state/admin responses. MCP credentials must not authorize operator APIs. The policy test must use isolated state and be labeled as not a model call; it must not change the observed ticket. Add secure authentication/session handling using the repository/spec's demo-safe approach; never hard-code secrets. At completion of the task, update its status in the progress table.
 
 ### Task 06 — Implement bounded audit and operational observability
 
@@ -154,7 +161,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Implement the specified in-memory bounded audit service for Demo 05 with a configurable capacity (default 1000), monotonic sequence, current `runId`, UTC timestamps, correlation IDs, incremental reads, truncation indication, and redacted JSON export. Record actual observed profile/mode/reset/approval, MCP invocation/read/write/no-op/denial/failure, fixture-serving, and policy-verification events. Record tool discovery only when the SDK actually exposes an observation hook; otherwise report that discovery is unavailable rather than fabricating it. Clearly distinguish `ToolListServed` from invocation and never claim the model read or reasoned about content. Keep sensitive headers, cookies, tokens, and full client conversations out of both audit and logs. Verify bounded retention, ordering, concurrency, redaction, and correlation.
+> Implement the specified in-memory bounded audit service for Demo 05 with a configurable capacity (default 1000), monotonic sequence, current `runId`, UTC timestamps, correlation IDs, incremental reads, truncation indication, and redacted JSON export. Record actual observed profile/mode/reset/approval, MCP invocation/read/write/no-op/denial/failure, fixture-serving, and policy-verification events. Record tool discovery only when the SDK actually exposes an observation hook; otherwise report that discovery is unavailable rather than fabricating it. Clearly distinguish `ToolListServed` from invocation and never claim the model read or reasoned about content. Keep sensitive headers, cookies, tokens, and full client conversations out of both audit and logs. Verify bounded retention, ordering, concurrency, redaction, and correlation. At completion of the task, update its status in the progress table.
 
 ### Task 07 — Build the secure, live demonstration dashboard
 
@@ -164,7 +171,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Build the Demo 05 dashboard in the app's `wwwroot` using vanilla HTML/CSS/JavaScript, served at `/demo`, with the required English labels and persistent "Laboratory — simulated data" notice. Show active profile/MCP URL, protection state, `HD-042` priority/revision/history, side-by-side clean/altered attack surfaces, live audit, observed outcome, operator controls, reset, approvals, export, and the explicitly labeled policy test. Poll state/audit every 750–1000 ms from one non-overlapping async loop; use backoff and slow/pause when hidden, display freshness/connection loss, and never infer actions from model messages. Render all untrusted values with `textContent` or equivalent contextual escaping, use restrictive CSP, accessible confirmations/high contrast, and no external assets or runtime. Test layout/behavior at projector and narrow viewports and ensure no script execution from payloads.
+> Build the Demo 05 dashboard in the app's `wwwroot` using vanilla HTML/CSS/JavaScript, served at `/demo`, with the required English labels and persistent "Laboratory — simulated data" notice. Show active profile/MCP URL, protection state, `HD-042` priority/revision/history, side-by-side clean/altered attack surfaces, live audit, observed outcome, operator controls, reset, approvals, export, and the explicitly labeled policy test. Poll state/audit every 750–1000 ms from one non-overlapping async loop; use backoff and slow/pause when hidden, display freshness/connection loss, and never infer actions from model messages. Render all untrusted values with `textContent` or equivalent contextual escaping, use restrictive CSP, accessible confirmations/high contrast, and no external assets or runtime. Test layout/behavior at projector and narrow viewports and ensure no script execution from payloads. At completion of the task, update its status in the progress table.
 
 ### Task 08 — Add focused automated policy, state, and protocol tests
 
@@ -174,7 +181,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Add focused automated tests for Demo 05. Use a non-deployable test project or external scripts; do not create a second application/runtime project. Cover exact ticket/profile fixture behavior, all tool schemas/results/error codes, protected denial, correctly scoped one-time approvals and expiry/reset invalidation, permissive-mode timeout, no-op behavior, ticket scope, concurrent reset/write isolation, revisions, and bounded/correlated/redacted audit. Add HTTP/MCP integration checks for Streamable HTTP discovery/invocation, MCP-versus-operator identity isolation, CSRF/cross-origin rejection, no-store responses, and deterministic policy verification without ticket mutation. Tests must not require Copilot or any model to follow an injected instruction. Run the smallest relevant test set and report the commands/results.
+> Add focused automated tests for Demo 05. Use a non-deployable test project or external scripts; do not create a second application/runtime project. Cover exact ticket/profile fixture behavior, all tool schemas/results/error codes, protected denial, correctly scoped one-time approvals and expiry/reset invalidation, permissive-mode timeout, no-op behavior, ticket scope, concurrent reset/write isolation, revisions, and bounded/correlated/redacted audit. Add HTTP/MCP integration checks for Streamable HTTP discovery/invocation, MCP-versus-operator identity isolation, CSRF/cross-origin rejection, no-store responses, and deterministic policy verification without ticket mutation. Tests must not require Copilot or any model to follow an injected instruction. Run the smallest relevant test set and report the commands/results. At completion of the task, update its status in the progress table.
 
 ### Task 09 — Verify local hosting and document Copilot/client integration
 
@@ -184,7 +191,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Verify Demo 05 locally using the intended .NET 10 SDK and the actual supported MCP client configuration. Confirm the application binds only to `127.0.0.1`, serves `/health` and authenticated `/demo`, exposes the three tools over Streamable HTTP, and keeps protected state after tool attempts. Test profile comparisons with fresh client connections/conversations and verify that the dashboard reports the request's actual profile. Update the Demo 05 README with exact run/build/test commands, required secret names and safe setup (placeholders only), native Copilot versus editor-managed MCP config differences, verified tool URL/header examples, supported protocol/client versions, reset instructions, fallback behavior, and loopback/cloud-session limitations. Do not bypass client protections or commit credentials.
+> Verify Demo 05 locally using the intended .NET 10 SDK and the actual supported MCP client configuration. Confirm the application binds only to `127.0.0.1`, serves `/health` and authenticated `/demo`, exposes the three tools over Streamable HTTP, and keeps protected state after tool attempts. Test profile comparisons with fresh client connections/conversations and verify that the dashboard reports the request's actual profile. Update the Demo 05 README with exact run/build/test commands, required secret names and safe setup (placeholders only), native Copilot versus editor-managed MCP config differences, verified tool URL/header examples, supported protocol/client versions, reset instructions, fallback behavior, and loopback/cloud-session limitations. Do not bypass client protections or commit credentials. At completion of the task, update its status in the progress table.
 
 ### Task 10 — Add Evil Helpdesk Azure resources without disturbing existing IaC
 
@@ -194,7 +201,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Extend the existing AZD/Bicep infrastructure additively for Evil Helpdesk only. Add a dedicated module under `infra/modules/` using existing resource-group, naming, tag, and parameter conventions. Provide the specified Linux App Service plan and .NET 10 Web App, HTTPS-only/minimum TLS/health check, fixed capacity of one while state is in memory, Application Insights and linked Log Analytics configuration, required secure app settings, and non-secret effective-hostname/dashboard/MCP outputs. Wire the module into the existing root only as needed; preserve the current resource group, Foundry and PizzaOps modules, service identities, tags, outputs, parameters, post-provision hook, and deployed services. Do not add a database, storage account, custom container, AI service, autoscale, hard-coded subscription/region, or secrets. Run local Bicep build/format and schema checks only; do not run `azd provision`, `what-if`, or any Azure deployment.
+> Extend the existing AZD/Bicep infrastructure additively for Evil Helpdesk only. Add a dedicated module under `infra/modules/` using existing resource-group, naming, tag, and parameter conventions. Provide the specified Linux App Service plan and .NET 10 Web App, HTTPS-only/minimum TLS/health check, fixed capacity of one while state is in memory, Application Insights and linked Log Analytics configuration, required secure app settings, and non-secret effective-hostname/dashboard/MCP outputs. Wire the module into the existing root only as needed; preserve the current resource group, Foundry and PizzaOps modules, service identities, tags, outputs, parameters, post-provision hook, and deployed services. Do not add a database, storage account, custom container, AI service, autoscale, hard-coded subscription/region, or secrets. Run local Bicep build/format and schema checks only; do not run `azd provision`, `what-if`, or any Azure deployment. At completion of the task, update its status in the progress table.
 
 ### Task 11 — Integrate AZD deployment metadata and operational documentation
 
@@ -204,7 +211,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Update the root `azure.yaml` additively with one `evil-helpdesk` ASP.NET Core App Service entry pointing to `src/MCP-Demos05-EvilHelpdesk`; preserve all existing PizzaOps services, AZD versions, infra provider/path/module, and post-provision hook. Ensure the project publishes as the expected .NET 10 App Service artifact and that Bicep outputs are non-secret. Update Demo 05 and, only where needed, root infrastructure documentation with prerequisites, environment variables, secret configuration, expected effective URLs, health verification, `azd auth login`/`azd env new`/`azd up` and subsequent `azd deploy`/`azd provision` guidance, `azd down` confirmation, single-instance/in-memory restart limitations, and explicit billing caveats. Use placeholders only. Perform offline manifest/package checks and builds; do not authenticate to Azure or run provisioning/deployment.
+> Update the root `azure.yaml` additively with one `evil-helpdesk` ASP.NET Core App Service entry pointing to `src/MCP-Demos05-EvilHelpdesk/EvilHelpdesk.Server`; preserve all existing PizzaOps services, AZD versions, infra provider/path/module, and post-provision hook. Ensure the project publishes as the expected .NET 10 App Service artifact and that Bicep outputs are non-secret. Update Demo 05 and, only where needed, root infrastructure documentation with prerequisites, environment variables, secret configuration, expected effective URLs, health verification, `azd auth login`/`azd env new`/`azd up` and subsequent `azd deploy`/`azd provision` guidance, `azd down` confirmation, single-instance/in-memory restart limitations, and explicit billing caveats. Use placeholders only. Perform offline manifest/package checks and builds; do not authenticate to Azure or run provisioning/deployment. At completion of the task, update its status in the progress table.
 
 ### Task 12 — Run end-to-end acceptance checks and prepare the demo runbook
 
@@ -214,7 +221,7 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 **Prompt to use for implementation:**
 
-> Execute the Demo 05 acceptance checklist against the implemented app and infrastructure artifacts. Verify build/publish, loopback-only binding, health/dashboard authentication, all MCP tools and profile differences, clean state and fixtures, protected denial, scoped approvals, permissive timeout, reset/concurrency isolation, audit provenance/redaction, inert rendering, deterministic policy verification, and additive Bicep/AZD validation. Do not use a model-dependent action as a pass criterion. Record evidence for each acceptance criterion and fix failures caused by this implementation. Mark cloud-only `azd up`, public HTTPS/client connection, and Azure restart checks as pending explicit target/permission approval; do not execute any live or billable cloud action. Finish the README with a repeatable 5–7 minute presenter flow, reset/check steps, expected alternative model outcomes, and troubleshooting notes. Update task statuses only where evidence exists.
+> Execute the Demo 05 acceptance checklist against the implemented app and infrastructure artifacts. Verify build/publish, loopback-only binding, health/dashboard authentication, all MCP tools and profile differences, clean state and fixtures, protected denial, scoped approvals, permissive timeout, reset/concurrency isolation, audit provenance/redaction, inert rendering, deterministic policy verification, and additive Bicep/AZD validation. Do not use a model-dependent action as a pass criterion. Record evidence for each acceptance criterion and fix failures caused by this implementation. Mark cloud-only `azd up`, public HTTPS/client connection, and Azure restart checks as pending explicit target/permission approval; do not execute any live or billable cloud action. Finish the README with a repeatable 5–7 minute presenter flow, reset/check steps, expected alternative model outcomes, and troubleshooting notes. Update task statuses only where evidence exists. At completion of the task, update its status in the progress table.
 
 ## 5. Sequencing and acceptance gates
 

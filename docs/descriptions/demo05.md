@@ -110,49 +110,53 @@ A single application project is sufficient for deployment. External automated te
 
 ```text
 src/
-├──MCP-Demos05-EvilHelpdesk
-|   ├── Readme.md
-|   ├── EvilHelpdesk.csproj
-│   ├── packages.lock.json
-│   ├── Program.cs
-│   ├── appsettings.json
-│   ├── appsettings.Development.json
-│   ├── Properties/launchSettings.json
-│   ├── Configuration/
-│   │   ├── DemoOptions.cs
-│   │   └── DemoSecurityOptions.cs
-│   ├── Models/
-│   │   ├── Ticket.cs
-│   │   ├── TicketPriority.cs
-│   │   ├── TicketHistoryEntry.cs
-│   │   ├── DemoState.cs
-│   │   ├── DemoProfile.cs
-│   │   ├── ProtectionMode.cs
-│   │   ├── Approval.cs
-│   │   └── AuditEvent.cs
-│   ├── Contracts/
-│   │   ├── McpContracts.cs
-│   │   └── DemoApiContracts.cs
-│   ├── Mcp/
-│   │   ├── TicketTools.cs
-│   │   └── ToolCatalog.cs
-│   ├── Services/
-│   │   ├── DemoStateStore.cs
-│   │   ├── TicketService.cs
-│   │   ├── AttackScenarioService.cs
-│   │   ├── DemoAuthorizationService.cs
-│   │   ├── AuditService.cs
-│   │   └── DemoControlService.cs
-│   ├── Security/
-│   │   └── DemoAuthentication.cs
-│   ├── Endpoints/
-│   │   └── DemoEndpoints.cs
-│   ├── Fixtures/
-│   │   └── tickets.json
-│   └── wwwroot/
-│       ├── demo/index.html
-│       ├── css/demo.css
-│       └── js/demo.js            # Authorized seed/reset console CLI
+└── MCP-Demos05-EvilHelpdesk/
+    ├── README.md
+    ├── EvilHelpdesk.Server/
+    │   ├── EvilHelpdesk.Server.csproj
+    │   ├── packages.lock.json
+    │   ├── Program.cs
+    │   ├── appsettings.json
+    │   ├── appsettings.Development.json
+    │   ├── Properties/launchSettings.json
+    │   ├── Configuration/
+    │   │   ├── DemoOptions.cs
+    │   │   └── DemoSecurityOptions.cs
+    │   ├── Models/
+    │   │   ├── Ticket.cs
+    │   │   ├── TicketPriority.cs
+    │   │   ├── TicketHistoryEntry.cs
+    │   │   ├── DemoState.cs
+    │   │   ├── DemoProfile.cs
+    │   │   ├── ProtectionMode.cs
+    │   │   ├── Approval.cs
+    │   │   └── AuditEvent.cs
+    │   ├── Contracts/
+    │   │   ├── McpContracts.cs
+    │   │   └── DemoApiContracts.cs
+    │   ├── Mcp/
+    │   │   ├── TicketTools.cs
+    │   │   └── ToolCatalog.cs
+    │   ├── Services/
+    │   │   ├── DemoStateStore.cs
+    │   │   ├── TicketService.cs
+    │   │   ├── AttackScenarioService.cs
+    │   │   ├── DemoAuthorizationService.cs
+    │   │   ├── AuditService.cs
+    │   │   └── DemoControlService.cs
+    │   ├── Security/
+    │   │   └── DemoAuthentication.cs
+    │   ├── Endpoints/
+    │   │   └── DemoEndpoints.cs
+    │   ├── Fixtures/
+    │   │   └── tickets.json
+    │   └── wwwroot/
+    │       ├── demo/index.html
+    │       ├── css/demo.css
+    │       └── js/demo.js            # Authorized seed/reset console CLI
+    ├── EvilHelpdesk.Tests/
+    │   └── EvilHelpdesk.Tests.csproj
+    └── EvilHelpdesk.sln
 ```
 
 Class names are indicative; functional contracts and responsibility boundaries are binding. Static files and fixtures must be included in the publish output; internal fixtures are not published under `wwwroot`.
@@ -383,7 +387,7 @@ Limited in-memory circular buffer (default 1000 events), ascending order, and co
 
 ## 10. Local Execution and Client Integration
 
-The application must start with `dotnet run --project src\MCP-Demos05-EvilHelpdesk` on Windows after configuring development credentials; use platform-appropriate path separators elsewhere. The local startup profile uses `http://127.0.0.1:5187`; port conflicts must produce a clear error and allow configuration of another port. The dashboard is available at `/demo`, and the health check at `/health`.
+The application must start with `dotnet run --project src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Server` on Windows after configuring development credentials; use platform-appropriate path separators elsewhere. The local startup profile uses `http://127.0.0.1:5187`; port conflicts must produce a clear error and allow configuration of another port. The dashboard is available at `/demo`, and the health check at `/health`.
 
 Client configuration: HTTP server, selected profile URL, `Authorization: Bearer ...` header managed by the client through the supported secret reference mechanism. For current versions, distinguish the native Copilot format (`.mcp.json` or Copilot user configuration) from editor-managed configuration (`.vscode/mcp.json`): variable expansion and secret storage capabilities are not identical [R7]. The README must contain verified examples for the actual client, using placeholders and no credentials. A compatible MCP client or Inspector may be used to verify contracts.
 
