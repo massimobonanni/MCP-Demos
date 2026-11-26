@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using EvilHelpdesk.Configuration;
 using EvilHelpdesk.Models;
+using Microsoft.Extensions.Options;
 
 namespace EvilHelpdesk.Services;
 
@@ -9,26 +11,37 @@ internal sealed record StateCommitResult(DemoState Snapshot, DemoErrorCode? Erro
 }
 
 /// <summary>Owns process-local state; only trusted application services may submit transitions.</summary>
-internal sealed class DemoStateStore
+internal sealed class DemoStateStore : IDisposable
 {
     private readonly Lock gate = new();
     private readonly TicketFixtureCatalog fixtures;
     private readonly TimeProvider timeProvider;
+    private readonly int auditCapacity;
+    private readonly ITimer expiryTimer;
+    private bool disposed;
     private DemoState state;
 
     public DemoStateStore(TicketFixtureCatalog fixtures, TimeProvider timeProvider)
+        : this(fixtures, timeProvider, Options.Create(new DemoOptions()))
+    {
+    }
+
+    public DemoStateStore(TicketFixtureCatalog fixtures, TimeProvider timeProvider, IOptions<DemoOptions> options)
     {
         ArgumentNullException.ThrowIfNull(fixtures);
         ArgumentNullException.ThrowIfNull(timeProvider);
         this.fixtures = fixtures;
         this.timeProvider = timeProvider;
+        auditCapacity = options.Value.AuditCapacity;
         state = CreateBaseline(1);
+        expiryTimer = timeProvider.CreateTimer(_ => Expire(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     public DemoState GetSnapshot()
     {
         lock (gate)
         {
+            ExpireLocked();
             return state;
         }
     }
@@ -43,6 +56,7 @@ internal sealed class DemoStateStore
         ArgumentNullException.ThrowIfNull(transition);
         lock (gate)
         {
+            ExpireLocked();
             var error = CheckVersion(expected);
             if (error is not null)
             {
@@ -51,7 +65,13 @@ internal sealed class DemoStateStore
 
             var candidate = transition(state);
             ValidateTransition(candidate);
+            if (ReferenceEquals(candidate, state))
+            {
+                return new(state);
+            }
+
             state = candidate with { Revision = checked(state.Revision + 1) };
+            ScheduleExpiry();
             return new(state);
         }
     }
@@ -61,6 +81,7 @@ internal sealed class DemoStateStore
     {
         lock (gate)
         {
+            ExpireLocked();
             var error = CheckVersion(expected);
             if (error is not null)
             {
@@ -73,7 +94,111 @@ internal sealed class DemoStateStore
                 sequence, baseline.RunId, timeProvider.GetUtcNow(), Guid.NewGuid().ToString(),
                 EventSource.Operator, AuditEventType.RunReset, baseline.Profile, baseline.ProtectionMode);
             state = baseline with { Audit = [resetEvent] };
+            ScheduleExpiry();
             return new(state);
+        }
+    }
+
+    public StateCommitResult TryChangeProfile(StateVersion expected, DemoProfile profile)
+    {
+        lock (gate)
+        {
+            ExpireLocked();
+            var error = CheckVersion(expected);
+            if (error is not null)
+            {
+                return new(state, error);
+            }
+
+            if (!Enum.IsDefined(profile))
+            {
+                return new(state, DemoErrorCode.InvalidArgument);
+            }
+
+            var sequence = checked((state.Audit.IsEmpty ? 0 : state.Audit[^1].Sequence) + 1);
+            var baseline = CreateBaseline(checked(state.Revision + 1)) with { Profile = profile };
+            state = baseline with { Audit = [new AuditEvent(
+                sequence, baseline.RunId, timeProvider.GetUtcNow(), Guid.NewGuid().ToString(),
+                EventSource.Operator, AuditEventType.ProfileChanged, profile, ProtectionMode.Protected)] };
+            ScheduleExpiry();
+            return new(state);
+        }
+    }
+
+    public DemoState AppendAudit(DemoState current, AuditEventType type, EventSource source, string correlationId,
+        string? toolName = null, string? ticketId = null, TicketPriority? requested = null,
+        DemoDecision? decision = null, DemoErrorCode? reason = null,
+        TicketPriority? previous = null, TicketPriority? currentPriority = null)
+    {
+        var sequence = checked((current.Audit.IsEmpty ? 0 : current.Audit[^1].Sequence) + 1);
+        var entry = new AuditEvent(sequence, current.RunId, timeProvider.GetUtcNow(), correlationId, source,
+            type, current.Profile, current.ProtectionMode, toolName, ticketId, requested, decision, reason,
+            previous, currentPriority);
+        var audit = current.Audit.Add(entry);
+        return current with { Audit = audit.Length > auditCapacity ? audit.RemoveRange(0, audit.Length - auditCapacity) : audit };
+    }
+
+    private void Expire()
+    {
+        lock (gate)
+        {
+            if (!disposed)
+            {
+                ExpireLocked();
+            }
+        }
+    }
+
+    private void ExpireLocked()
+    {
+        var now = timeProvider.GetUtcNow();
+        var candidate = state;
+        foreach (var approval in state.Approvals.Values.Where(approval => approval.ExpiresAt <= now))
+        {
+            candidate = candidate with { Approvals = candidate.Approvals.Remove(approval.Id) };
+            candidate = AppendAudit(candidate, AuditEventType.ApprovalExpired, EventSource.System, Guid.NewGuid().ToString(),
+                ticketId: approval.TicketId, requested: approval.Priority);
+        }
+
+        if (candidate.ProtectionMode == ProtectionMode.PermissiveSimulation &&
+            candidate.ProtectionExpiresAt <= now)
+        {
+            candidate = candidate with
+            {
+                ProtectionMode = ProtectionMode.Protected,
+                ProtectionExpiresAt = null,
+                Approvals = candidate.Approvals.Clear()
+            };
+            candidate = AppendAudit(candidate, AuditEventType.ProtectionChanged, EventSource.System, Guid.NewGuid().ToString());
+        }
+
+        if (!ReferenceEquals(candidate, state))
+        {
+            state = candidate with { Revision = checked(state.Revision + 1) };
+        }
+
+        ScheduleExpiry();
+    }
+
+    private void ScheduleExpiry()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        var next = state.Approvals.Values.Select(approval => (DateTimeOffset?)approval.ExpiresAt)
+            .Append(state.ProtectionExpiresAt).Min();
+        var delay = next is null ? Timeout.InfiniteTimeSpan : next.Value - timeProvider.GetUtcNow();
+        expiryTimer.Change(next is not null && delay < TimeSpan.Zero ? TimeSpan.Zero : delay, Timeout.InfiniteTimeSpan);
+    }
+
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            disposed = true;
+            expiryTimer.Dispose();
         }
     }
 

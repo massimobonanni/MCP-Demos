@@ -14,7 +14,7 @@ The completed demo must:
 6. Add the required Azure deployment resources and AZD service configuration without replacing or changing the behavior of existing Foundry or PizzaOps infrastructure.
 7. Pass the applicable build, unit, integration, MCP contract, security, and local smoke checks. Live Azure provisioning/deployment is not part of this plan unless separately approved.
 
-This is a plan, not evidence that implementation, tests, or deployment have occurred. All implementation tasks start with status **ToDo**.
+This plan tracks implementation status; deployment and later acceptance checks remain separate tasks.
 
 ## 2. Inputs, repository baseline, and agreed decisions
 
@@ -86,13 +86,13 @@ For Azure, use the existing AZD environment and shared resource group. Add a ded
 
 ## 4. Tasks, status, and implementation prompts
 
-The table is the progress tracker. All tasks are **ToDo** because no Demo 05 implementation work has been accepted as complete. Each task includes a ready-to-use implementation prompt.
+The table is the progress tracker. Each task includes a ready-to-use implementation prompt.
 
 | Task | Title | Status |
 |---|---|---|
 | 01 | Establish the single .NET 10 application baseline | Done |
 | 02 | Implement ticket models, fixtures, and synchronized state | Done |
-| 03 | Implement ticket operations, profiles, and authorization policy | ToDo |
+| 03 | Implement ticket operations, profiles, and authorization policy | Done |
 | 04 | Expose the MCP server and three profile-aware tools | ToDo |
 | 05 | Implement authenticated operator APIs and controls | ToDo |
 | 06 | Implement bounded audit and operational observability | ToDo |
@@ -125,7 +125,8 @@ The table is the progress tracker. All tasks are **ToDo** because no Demo 05 imp
 
 ### Task 03 — Implement ticket operations, profiles, and authorization policy
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Task 02  
 **Scope:** Implement transport-independent reads, history, priority validation/change, fixed attack scenarios, mode expiration, approval scoping/consumption, and atomic authorization. Make Protected the default and constrain all changes to the permitted synthetic ticket.
 

@@ -6,8 +6,9 @@ Evil Helpdesk is a planned, single-process laboratory for demonstrating MCP tool
 security with synthetic helpdesk data.
 
 > [!IMPORTANT]
-> This includes the application baseline and in-memory state. MCP endpoints, authentication, and the
-> dashboard are not implemented yet. Do not expose it to untrusted networks.
+> This includes the application baseline, in-memory state, and transport-independent
+> ticket/policy services. MCP endpoints, authentication, and the dashboard are not
+> implemented yet. Do not expose it to untrusted networks.
 
 The baseline validates configuration at startup, serves a placeholder page and a
 minimal `/health` endpoint, and publishes the synthetic fixture outside `wwwroot`.
@@ -34,11 +35,18 @@ Protected`, removes mode expiry/approvals/history, and replaces the displayed
 audit with a new-run reset event. Earlier snapshots remain unchanged.
 
 The store's transition API is for trusted in-process application services only,
-not an authorization boundary or an exposed operator/MCP API. Future services
-must perform policy checks, approval consumption, writes, history, and audit
-together inside that transition. The store enforces fixture ticket scope and
-immutable ticket content; authorization and profile/mode controls are not yet
-implemented.
+not an exposed operator/MCP API. Ticket writes check the authenticated client
+context, active profile, run and revision, ticket scope, mode, and exact
+approval within one transition. Protected changes require a matching,
+unexpired, single-use approval; even a no-op requires access but consumes no
+approval. Mode changes and new runs invalidate approvals. Permissive simulation
+is configuration-gated, time-limited, and returns to Protected automatically.
+Reads, writes, decisions, and expiry are recorded in the bounded in-memory audit.
+
+The fixed prompt-injection fixture appears only in the returned `HD-042` copy.
+The tool-poisoning catalog changes only the `get_ticket` description. Neither
+changes stored ticket content or tool schemas. The future transport adapter must
+construct client identity from authentication, never from tool arguments.
 
 ## Installation
 
@@ -89,9 +97,9 @@ dotnet run --project .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Server -- --url
 explicitly. `Demo:InitialProfile` accepts `Normal`, `PromptInjection`, or
 `ToolPoisoning`. Permissive simulation is disabled by default; both durations
 must be 1-3600 seconds, and audit capacity must be 1-10000. These settings are
-validated now; the corresponding demo behavior is not yet implemented.
-State initialization and reset always use `Normal + Protected`; `InitialProfile`
-is still a validated placeholder for future profile controls.
+validated at startup. State initialization and reset always use `Normal +
+Protected`; `InitialProfile` remains a validated placeholder for future hosting
+integration.
 
 Publish the same project with:
 
@@ -111,9 +119,9 @@ Run the focused, non-deployable state tests from the repository root:
 dotnet test .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\EvilHelpdesk.Tests.csproj
 ```
 
-They cover the exact baseline, immutable snapshots, revisions, atomic reset,
-stale-run isolation, concurrent commits, and rejected/failed transitions. Test
-sources and outputs are excluded from the application and its publish output.
+They cover fixtures, ticket reads and history, approvals, policy expiry, no-ops,
+authorization, revisions, reset isolation, and concurrent writes. Test sources
+and outputs are excluded from the application and its publish output.
 
 ## Class diagram
 

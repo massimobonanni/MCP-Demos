@@ -27,6 +27,8 @@ builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<TicketFixtureCatalog>();
 builder.Services.AddSingleton<DemoStateStore>();
+builder.Services.AddSingleton<TicketService>();
+builder.Services.AddSingleton<DemoControlService>();
 
 var app = builder.Build();
 _ = app.Services.GetRequiredService<DemoStateStore>();
