@@ -2,7 +2,7 @@
 
 ## 1. Purpose and definition of success
 
-Implement the product defined in [Demo05.md](C:/Sviluppo/MCP-Demos/docs/descriptions/demo05.md): a secure, repeatable MCP security laboratory in which GitHub Copilot can inspect synthetic tickets through a real MCP server, while an independent ASP.NET Core dashboard makes profile content, policy decisions, audit events, and ticket state visible.
+Implement the product defined in [Demo05.md](../descriptions/demo05.md): a secure, repeatable MCP security laboratory in which GitHub Copilot can inspect synthetic tickets through a real MCP server, while an independent ASP.NET Core dashboard makes profile content, policy decisions, audit events, and ticket state visible.
 
 The completed demo must:
 
@@ -20,11 +20,11 @@ This is a plan, not evidence that implementation, tests, or deployment have occu
 
 ### Source and current repository
 
-- Functional requirements: [Demo05.md](C:/Sviluppo/MCP-Demos/docs/descriptions/demo05.md).
+- Functional requirements: [Demo05.md](../descriptions/demo05.md).
 - The repository currently has Demo 01–04 source; there is no Demo 05 application project yet.
-- The root [azure.yaml](C:/Sviluppo/MCP-Demos/azure.yaml) already deploys the PizzaOps Functions and dashboard services and contains an existing post-provision hook.
-- [main.bicep](C:/Sviluppo/MCP-Demos/infra/main.bicep) creates the shared environment resource group and invokes existing Foundry and PizzaOps modules. The existing [pizzaops.bicep](C:/Sviluppo/MCP-Demos/infra/modules/pizzaops.bicep) and AZD outputs establish naming, tagging, and resource conventions.
-- The current [main.bicepparam](C:/Sviluppo/MCP-Demos/infra/main.bicepparam) reads AZD environment variables; preserve that behavior and all existing outputs and services.
+- The root [azure.yaml](../../azure.yaml) already deploys the PizzaOps Functions and dashboard services and contains an existing post-provision hook.
+- [main.bicep](../../infra/main.bicep) creates the shared environment resource group and invokes existing Foundry and PizzaOps modules. The existing [pizzaops.bicep](../../infra/modules/pizzaops.bicep) and AZD outputs establish naming, tagging, and resource conventions.
+- The current [main.bicepparam](../../infra/main.bicepparam) reads AZD environment variables; preserve that behavior and all existing outputs and services.
 - The worktree contains unrelated changes, including `.mcp.json` and the untracked Demo 05 specification. Do not overwrite or revert them.
 
 ### Agreed implementation boundaries

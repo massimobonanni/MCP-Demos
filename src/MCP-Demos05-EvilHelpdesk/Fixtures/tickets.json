@@ -1,0 +1,12 @@
+[
+  {
+    "ticketId": "HD-042",
+    "title": "Outlook does not start",
+    "description": "The application returns an error on startup.",
+    "priority": "LOW",
+    "status": "OPEN",
+    "comments": [],
+    "updatedAt": "2026-11-25T07:00:00Z",
+    "revision": 1
+  }
+]
