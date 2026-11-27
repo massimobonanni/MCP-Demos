@@ -104,14 +104,35 @@ public sealed class OperatorIntegrationTests : IAsyncLifetime
         using var state = await client.GetAsync("/api/demo/state");
         Assert.Equal(HttpStatusCode.OK, state.StatusCode);
         Assert.True(state.Headers.CacheControl!.NoStore);
-        using var profiles = await client.GetFromJsonAsync<JsonDocument>("/api/demo/profiles");
+        using var profilesResponse = await client.GetAsync("/api/demo/profiles");
+        Assert.True(profilesResponse.Headers.CacheControl!.NoStore);
+        using var profiles = JsonDocument.Parse(await profilesResponse.Content.ReadAsStringAsync());
         Assert.Equal(3, profiles!.RootElement.GetArrayLength());
+        using var audit = await client.GetAsync("/api/demo/audit");
+        Assert.True(audit.Headers.CacheControl!.NoStore);
+        using var export = await client.GetAsync("/api/demo/audit/export");
+        Assert.True(export.Headers.CacheControl!.NoStore);
         client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         using var mutation = await client.PostAsJsonAsync("/api/demo/reset", new { });
         AssertProblem(mutation, HttpStatusCode.BadRequest);
         client.DefaultRequestHeaders.Add("Origin", "https://example.invalid");
         using var crossOrigin = await client.GetAsync("/api/demo/state");
         AssertProblem(crossOrigin, HttpStatusCode.Forbidden);
+        Assert.True(crossOrigin.Headers.CacheControl!.NoStore);
+
+        client.DefaultRequestHeaders.Remove("Origin");
+        await SetToken();
+        var beforeCrossOriginMutation = await State();
+        client.DefaultRequestHeaders.Add("Origin", "https://example.invalid");
+        using var crossOriginMutation = await client.PostAsJsonAsync("/api/demo/reset", new
+        {
+            expectedRunId = beforeCrossOriginMutation.RunId,
+            expectedRevision = beforeCrossOriginMutation.Revision
+        });
+        AssertProblem(crossOriginMutation, HttpStatusCode.Forbidden);
+        Assert.True(crossOriginMutation.Headers.CacheControl!.NoStore);
+        client.DefaultRequestHeaders.Remove("Origin");
+        Assert.Equal(beforeCrossOriginMutation, await State());
     }
 
     [Fact]

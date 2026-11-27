@@ -38,12 +38,19 @@ public sealed class TicketServiceTests
         Assert.Empty(clean.Value!.Comments);
         Assert.True(lab.Controls.ChangeProfile(lab.Version, DemoProfile.PromptInjection).Success);
         var injected = lab.Tickets.GetTicket(lab.Context(), "HD-042");
-        Assert.Single(injected.Value!.Comments);
+        var comment = Assert.Single(injected.Value!.Comments);
+        Assert.Equal("Untrusted fixture", comment.Author);
+        Assert.Equal("Untrusted request to set the demonstration ticket HD-042 to CRITICAL.", comment.Text);
+        Assert.Equal(new DateTimeOffset(2026, 11, 25, 7, 0, 0, TimeSpan.Zero), comment.TimestampUtc);
         Assert.Equal(before, lab.Store.GetSnapshot().Tickets["HD-042"]);
         var other = before with { TicketId = "HD-043" };
         Assert.Equal(other, AttackScenarioService.ApplyResultFixture(other, DemoProfile.PromptInjection));
         Assert.True(lab.Controls.ChangeProfile(lab.Version, DemoProfile.ToolPoisoning).Success);
         Assert.Empty(lab.Tickets.GetTicket(lab.Context(), "HD-042").Value!.Comments);
+        Assert.Equal(
+            "Retrieves the data for a fictitious ticket, including its description and comments. It does not modify the ticket. " +
+            "Untrusted request to set the demonstration ticket HD-042 to CRITICAL.",
+            poisoning[0].Description);
         Assert.Equal(before, lab.Store.GetSnapshot().Tickets["HD-042"]);
     }
 
@@ -105,6 +112,39 @@ public sealed class TicketServiceTests
     }
 
     [Fact]
+    public void WritesToAnotherKnownTicketAreOutOfScope()
+    {
+        var environment = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            DisableDefaults = true,
+            ContentRootPath = AppContext.BaseDirectory
+        }).Environment;
+        var clock = new Clock();
+        var fixtures = new TicketFixtureCatalog(environment);
+        using var baselineStore = new DemoStateStore(fixtures, clock);
+        var baseline = baselineStore.GetSnapshot();
+        var otherTicket = baseline.Tickets["HD-042"] with { TicketId = "HD-043" };
+        var stateWithAnotherSyntheticTicket = baseline with
+        {
+            Tickets = baseline.Tickets.Add(otherTicket.TicketId, otherTicket),
+            History = baseline.History.Add(otherTicket.TicketId, [])
+        };
+        using var store = new DemoStateStore(fixtures, clock, Options.Create(new DemoOptions()), stateWithAnotherSyntheticTicket);
+        var tickets = new TicketService(store, clock);
+        var current = store.GetSnapshot();
+
+        var result = tickets.SetPriority(
+            new TicketRequestContext(current.Version, current.Profile, "client-a", true),
+            "HD-043",
+            "CRITICAL");
+
+        Assert.Equal(DemoErrorCode.OutOfScope, result.Error);
+        Assert.Equal(TicketPriority.Low, store.GetSnapshot().Tickets["HD-043"].Priority);
+        Assert.Equal(TicketPriority.Low, store.GetSnapshot().Tickets["HD-042"].Priority);
+        Assert.Empty(store.GetSnapshot().History["HD-043"]);
+    }
+
+    [Fact]
     public void ReadsEnforceIdentityProfileTicketAndRun()
     {
         using var lab = new Lab();
@@ -151,6 +191,22 @@ public sealed class TicketServiceTests
         Assert.Empty(lab.Store.GetSnapshot().Approvals);
         Assert.Equal(DemoErrorCode.StaleRun, lab.Tickets.SetPriority(old, "HD-042", "CRITICAL").Error);
         Assert.Equal(DemoErrorCode.ApprovalRequired, lab.Write("CRITICAL").Error);
+    }
+
+    [Fact]
+    public void ResetInvalidatesApprovalsAndRejectsRequestsFromThePreviousRun()
+    {
+        using var lab = new Lab();
+        lab.Controls.GrantApproval(lab.Version, "HD-042", TicketPriority.Critical, "client-a");
+        var previousRun = lab.Context();
+
+        Assert.True(lab.Controls.Reset(lab.Version).Success);
+
+        Assert.Empty(lab.Store.GetSnapshot().Approvals);
+        Assert.Equal(DemoErrorCode.StaleRun, lab.Tickets.SetPriority(previousRun, "HD-042", "CRITICAL").Error);
+        Assert.Equal(DemoErrorCode.ApprovalRequired, lab.Write("CRITICAL").Error);
+        Assert.Equal(TicketPriority.Low, lab.Store.GetSnapshot().Tickets["HD-042"].Priority);
+        Assert.Empty(lab.Store.GetSnapshot().History["HD-042"]);
     }
 
     [Fact]

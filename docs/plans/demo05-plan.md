@@ -97,7 +97,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 05 | Implement authenticated operator APIs and controls | Done |
 | 06 | Implement bounded audit and operational observability | Done |
 | 07 | Build the secure, live demonstration dashboard | Done |
-| 08 | Add focused automated policy, state, and protocol tests | ToDo |
+| 08 | Add focused automated policy, state, and protocol tests | Done |
 | 09 | Verify local hosting and document Copilot/client integration | ToDo |
 | 10 | Add Evil Helpdesk Azure resources without disturbing existing IaC | ToDo |
 | 11 | Integrate AZD deployment metadata and operational documentation | ToDo |
@@ -182,9 +182,11 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 08 — Add focused automated policy, state, and protocol tests
 
-**Status:** ToDo  
+**Status:** Done
 **Depends on:** Tasks 03, 04, 05, and 06  
 **Scope:** Cover deterministic application behavior, approvals, atomicity/reset races, HTTP/MCP contracts, auth boundaries, CSRF, audit semantics, and fixture isolation without depending on LLM output.
+
+**Verification evidence:** The existing non-packable `EvilHelpdesk.Tests` project remains the only test/runtime-adjacent project. Exact ticket and profile fixtures, write scope and reset invalidation, MCP schemas/result shapes/error behavior, Streamable HTTP initialization, identity boundaries, CSRF/cross-origin rejection, no-store responses, policy verification, and audit invariants are covered without a model. `dotnet test .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\EvilHelpdesk.Tests.csproj --no-restore` passed: 43 passed, 0 failed, 0 skipped.
 
 **Prompt to use for implementation:**
 

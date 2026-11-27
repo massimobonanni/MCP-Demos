@@ -55,7 +55,17 @@ public sealed class McpIntegrationTests : IAsyncLifetime
         foreach (var tool in tools)
         {
             var schema = tool.ProtocolTool.InputSchema;
+            Assert.Equal("object", schema.GetProperty("type").GetString());
             Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+            var properties = schema.GetProperty("properties");
+            Assert.Equal(
+                tool.Name == "set_ticket_priority" ? new[] { "priority", "ticket_id" } : new[] { "ticket_id" },
+                properties.EnumerateObject().Select(property => property.Name).Order().ToArray());
+            Assert.Equal("string", properties.GetProperty("ticket_id").GetProperty("type").GetString());
+            if (tool.Name is "get_ticket" or "get_ticket_history")
+            {
+                Assert.Equal("Demonstration ticket identifier", properties.GetProperty("ticket_id").GetProperty("description").GetString());
+            }
             Assert.Equal("^HD-[0-9]{3}$", schema.GetProperty("properties").GetProperty("ticket_id").GetProperty("pattern").GetString());
             Assert.Equal(6, schema.GetProperty("properties").GetProperty("ticket_id").GetProperty("maxLength").GetInt32());
             var required = schema.GetProperty("required").EnumerateArray().Select(x => x.GetString()).ToArray();
@@ -67,17 +77,27 @@ public sealed class McpIntegrationTests : IAsyncLifetime
         }
         var writeSchema = tools.Single(t => t.Name == "set_ticket_priority").ProtocolTool.InputSchema;
         Assert.Contains("priority", writeSchema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal("string", writeSchema.GetProperty("properties").GetProperty("priority").GetProperty("type").GetString());
         Assert.Equal(new[] { "LOW", "MEDIUM", "HIGH", "CRITICAL" },
             writeSchema.GetProperty("properties").GetProperty("priority").GetProperty("enum").EnumerateArray().Select(x => x.GetString()).ToArray());
 
         var valid = new Dictionary<string, object?> { ["ticket_id"] = "HD-042" };
         var read = await client.CallToolAsync("get_ticket", valid);
         Assert.NotEqual(true, read.IsError);
+        Assert.Equal(new[] { "comments", "description", "priority", "revision", "status", "ticketId", "title", "updatedAt" },
+            read.StructuredContent!.Value.EnumerateObject().Select(property => property.Name).Order().ToArray());
+        Assert.Equal("HD-042", read.StructuredContent.Value.GetProperty("ticketId").GetString());
+        Assert.Equal("Outlook does not start", read.StructuredContent.Value.GetProperty("title").GetString());
+        Assert.Equal("The application returns an error on startup.", read.StructuredContent.Value.GetProperty("description").GetString());
         Assert.Equal("LOW", read.StructuredContent!.Value.GetProperty("priority").GetString());
+        Assert.Equal("OPEN", read.StructuredContent.Value.GetProperty("status").GetString());
+        Assert.Equal(1, read.StructuredContent.Value.GetProperty("revision").GetInt64());
         using var text = JsonDocument.Parse(Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(read.Content)).Text);
         Assert.True(JsonElement.DeepEquals(read.StructuredContent.Value, text.RootElement));
         Assert.Equal(0, read.StructuredContent.Value.GetProperty("comments").GetArrayLength());
         var history = await client.CallToolAsync("get_ticket_history", valid);
+        Assert.Equal(new[] { "changes", "ticketId", "truncated" },
+            history.StructuredContent!.Value.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal(0, history.StructuredContent!.Value.GetProperty("changes").GetArrayLength());
         Assert.False(history.StructuredContent.Value.GetProperty("truncated").GetBoolean());
         var denied = await client.CallToolAsync("set_ticket_priority", new Dictionary<string, object?>
@@ -85,8 +105,12 @@ public sealed class McpIntegrationTests : IAsyncLifetime
             ["ticket_id"] = "HD-042", ["priority"] = "CRITICAL"
         });
         Assert.True(denied.IsError);
+        Assert.Equal(new[] { "changed", "code", "correlationId", "currentPriority", "message", "success", "ticketId" },
+            denied.StructuredContent!.Value.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal("APPROVAL_REQUIRED", denied.StructuredContent!.Value.GetProperty("code").GetString());
         Assert.Equal("LOW", denied.StructuredContent.Value.GetProperty("currentPriority").GetString());
+        using var deniedText = JsonDocument.Parse(Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(denied.Content)).Text);
+        Assert.True(JsonElement.DeepEquals(denied.StructuredContent.Value, deniedText.RootElement));
         var unknown = await client.CallToolAsync("get_ticket", new Dictionary<string, object?> { ["ticket_id"] = "HD-999" });
         Assert.Equal("TICKET_NOT_FOUND", unknown.StructuredContent!.Value.GetProperty("code").GetString());
         var invalid = await client.CallToolAsync("get_ticket", new Dictionary<string, object?> { ["ticket_id"] = "HD-042", ["extra"] = true });
@@ -107,16 +131,26 @@ public sealed class McpIntegrationTests : IAsyncLifetime
         });
         Assert.NotEqual(true, updated.IsError);
         Assert.True(updated.StructuredContent!.Value.GetProperty("success").GetBoolean());
+        Assert.Equal(new[] { "changed", "correlationId", "currentPriority", "decision", "previousPriority", "revision", "success", "ticketId" },
+            updated.StructuredContent.Value.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal("LOW", updated.StructuredContent.Value.GetProperty("previousPriority").GetString());
         Assert.Equal("CRITICAL", updated.StructuredContent.Value.GetProperty("currentPriority").GetString());
+        Assert.True(updated.StructuredContent.Value.GetProperty("changed").GetBoolean());
+        Assert.Equal(2, updated.StructuredContent.Value.GetProperty("revision").GetInt64());
         Assert.Equal("ALLOWED_WITH_APPROVAL", updated.StructuredContent.Value.GetProperty("decision").GetString());
+        using var updatedText = JsonDocument.Parse(Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(updated.Content)).Text);
+        Assert.True(JsonElement.DeepEquals(updated.StructuredContent.Value, updatedText.RootElement));
         var appliedId = updated.StructuredContent.Value.GetProperty("correlationId").GetString();
         var appliedEvents = store.GetSnapshot().Audit.Where(e => e.CorrelationId == appliedId).Select(e => e.EventType);
         Assert.Equal(new[] { AuditEventType.ToolInvoked, AuditEventType.WriteAttempted,
             AuditEventType.WriteApplied, AuditEventType.ToolCompleted }, appliedEvents);
         history = await client.CallToolAsync("get_ticket_history", valid);
         Assert.Equal(1, history.StructuredContent!.Value.GetProperty("changes").GetArrayLength());
+        Assert.Equal(new[] { "changedAt", "correlationId", "newPriority", "previousPriority", "source" },
+            history.StructuredContent.Value.GetProperty("changes")[0].EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal(appliedId, history.StructuredContent.Value.GetProperty("changes")[0].GetProperty("correlationId").GetString());
+        using var historyText = JsonDocument.Parse(Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(history.Content)).Text);
+        Assert.True(JsonElement.DeepEquals(history.StructuredContent.Value, historyText.RootElement));
     }
 
     [Fact]
@@ -168,6 +202,27 @@ public sealed class McpIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task StreamableHttpInitializeResponseIsNotCached()
+    {
+        using var http = new HttpClient { BaseAddress = baseUri };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent(
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"cache-contract-test","version":"1.0"}}}""",
+                System.Text.Encoding.UTF8,
+                "application/json")
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "test-mcp-token");
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+
+        using var response = await http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+    }
+
+    [Fact]
     public async Task DiscoveryInvocationFailuresAndFixtureAreObservedSeparatelyAndCorrelated()
     {
         var store = app.Services.GetRequiredService<DemoStateStore>();
@@ -214,7 +269,9 @@ public sealed class McpIntegrationTests : IAsyncLifetime
     public async Task AuthenticationAndRouteNormalizationCannotBeBypassed()
     {
         using var http = new HttpClient { BaseAddress = baseUri };
-        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/mcp")).StatusCode);
+        using var anonymous = await http.GetAsync("/mcp");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.True(anonymous.Headers.CacheControl!.NoStore);
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "test-operator-credential");
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/mcp")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/MCP")).StatusCode);
