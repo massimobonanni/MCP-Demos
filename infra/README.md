@@ -140,6 +140,25 @@ both demos**; there is no `PIZZAOPS_LOCATION` environment override or
 Choose a region satisfying both Foundry and PizzaOps runtime/service
 requirements before requesting target approval.
 
+## Evil Helpdesk resources (Demo 05)
+
+The root template invokes [`evil-helpdesk.bicep`](modules/evil-helpdesk.bicep)
+in the existing AZD resource group. It adds a Linux Basic B1 App Service plan
+with one worker, a built-in .NET 10 Web App, Application Insights, and a
+30-day Log Analytics workspace linked to Application Insights. The Web App is
+HTTPS-only, requires TLS 1.2, uses `/health` as its App Service health check,
+and is tagged `azd-service-name: helpdesk`. Its system-assigned identity sends
+telemetry to Application Insights using Microsoft Entra authentication.
+
+Set the `EVIL_HELPDESK_MCP_TOKEN` and
+`EVIL_HELPDESK_OPERATOR_CREDENTIAL` AZD environment values as secrets before
+provisioning. They are passed through secure Bicep parameters into the
+`DemoSecurity__McpToken` and `DemoSecurity__OperatorCredential` app settings;
+do not place their values in source or deployment outputs. The root template
+exposes only the effective hostname, dashboard URL, and MCP endpoint as
+`evilHelpdeskEffectiveHostname`, `evilHelpdeskDashboardUrl`, and
+`evilHelpdeskMcpEndpoint`.
+
 Use explicit named environments such as `mcp-demos-dev` or `mcp-demos-demo`,
 but note that the name does not select different compute settings. B1 plan
 charges and the Flex always-ready baseline accrue even without tool calls.

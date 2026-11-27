@@ -53,6 +53,16 @@ param pizzaOpsOperatorPrincipalId string = ''
 ])
 param pizzaOpsOperatorPrincipalType string = 'User'
 
+@description('MCP bearer token for Evil Helpdesk, supplied through a protected AZD environment secret.')
+@secure()
+@minLength(1)
+param evilHelpdeskMcpToken string
+
+@description('Operator credential for Evil Helpdesk, supplied through a protected AZD environment secret.')
+@secure()
+@minLength(1)
+param evilHelpdeskOperatorCredential string
+
 var normalizedEnvironmentName = toLower(environmentName)
 var resourceGroupName = 'rg-mcp-demos-${normalizedEnvironmentName}'
 var foundryAccountName = 'aif-${uniqueString(subscriptionId, resourceGroupName)}'
@@ -89,6 +99,17 @@ module pizzaops 'modules/pizzaops.bicep' = {
   }
 }
 
+module evilHelpdesk 'modules/evil-helpdesk.bicep' = {
+  name: 'evil-helpdesk-${uniqueString(resourceGroup.id)}'
+  scope: resourceGroup
+  params: {
+    environmentName: environmentName
+    location: location
+    mcpToken: evilHelpdeskMcpToken
+    operatorCredential: evilHelpdeskOperatorCredential
+  }
+}
+
 output resourceGroupName string = resourceGroup.name
 output foundryAccountName string = foundry.outputs.accountName
 output foundryEndpoint string = foundry.outputs.endpoint
@@ -106,3 +127,6 @@ output pizzaOpsOvensTableName string = pizzaops.outputs.ovensTableName
 output pizzaOpsEventsTableName string = pizzaops.outputs.eventsTableName
 output pizzaOpsApplicationInsightsName string = pizzaops.outputs.applicationInsightsName
 output pizzaOpsLogAnalyticsWorkspaceId string = pizzaops.outputs.logAnalyticsWorkspaceId
+output evilHelpdeskEffectiveHostname string = evilHelpdesk.outputs.effectiveHostname
+output evilHelpdeskDashboardUrl string = evilHelpdesk.outputs.dashboardUrl
+output evilHelpdeskMcpEndpoint string = evilHelpdesk.outputs.mcpEndpoint

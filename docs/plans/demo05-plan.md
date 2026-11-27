@@ -206,7 +206,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 10 — Add Evil Helpdesk Azure resources without disturbing existing IaC
 
-**Status:** ToDo  
+**Status:** Done
 **Depends on:** Task 01  
 **Scope:** Add a dedicated Bicep module for the Demo 05 App Service plan/Web App, Application Insights and Log Analytics requirements, secure settings, tags, health check, single-instance behavior, and non-secret outputs. Preserve Foundry/PizzaOps.
 
