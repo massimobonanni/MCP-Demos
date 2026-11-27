@@ -156,17 +156,21 @@ endpoint, so the App Service hostname is publicly reachable by default.
 Apply and verify approved ingress restrictions before provisioning; this
 single-operator lab must not be exposed to untrusted networks.
 
-Set the `EVIL_HELPDESK_MCP_TOKEN` and
-`EVIL_HELPDESK_OPERATOR_CREDENTIAL` AZD environment values as secrets before
-provisioning. They are passed through secure Bicep parameters into the
-`DemoSecurity__McpToken` and `DemoSecurity__OperatorCredential` app settings;
-do not place their values in source or deployment outputs. The root template
-exposes only the effective hostname, dashboard URL, and MCP endpoint as
+Place two different, nonempty credentials in one existing Key Vault using an
+approved process. The vault must have `enabledForTemplateDeployment` enabled
+and the deployment identity must have `Microsoft.KeyVault/vaults/deploy/action`
+on it. Set the non-secret `EVIL_HELPDESK_KEY_VAULT_SUBSCRIPTION_ID`,
+`EVIL_HELPDESK_KEY_VAULT_RESOURCE_GROUP`, `EVIL_HELPDESK_KEY_VAULT_NAME`,
+`EVIL_HELPDESK_MCP_SECRET_NAME`, and `EVIL_HELPDESK_OPERATOR_SECRET_NAME`
+environment values. `main.bicepparam` uses `az.getSecret` to emit ARM Key Vault
+references for the secure parameters. Do not use `azd env set-secret` here:
+its `akvs://` references are not resolved in this `.bicepparam` flow. ARM
+passes the values to `DemoSecurity__McpToken` and
+`DemoSecurity__OperatorCredential`; never put values in source, AZD `.env`,
+command history, or deployment outputs. The root template exposes only the
+effective hostname, dashboard URL, and MCP endpoint as
 `evilHelpdeskEffectiveHostname`, `evilHelpdeskDashboardUrl`, and
-`evilHelpdeskMcpEndpoint`. Use `azd env set-secret` to register references to
-the corresponding Key Vault secrets; the deployment identity must be able to
-resolve those references. Do not print or copy the secret values into the
-AZD environment or command history.
+`evilHelpdeskMcpEndpoint`. The template does not create the vault or secrets.
 
 Use explicit named environments; the name does not select different compute
 settings. B1 plan charges and the Flex always-ready baseline accrue even
@@ -213,8 +217,9 @@ settings requires a reviewed Bicep change, not an unused AZD value.
 
 The environment name is the one provided to `azd env new`; AZD passes it as
 `AZURE_ENV_NAME`. The `main.bicepparam` file reads the three required
-environment values, optional PizzaOps operator settings, and the two required
-Evil Helpdesk secret references with `readEnvironmentVariable`. The Foundry
+environment values, optional PizzaOps operator settings, and the Evil
+Helpdesk vault and secret names; it constructs ARM secret references with
+`az.getSecret`. The Foundry
 module sets model deployment capacity to `50`; the model version is not
 pinned and is left to the provider.
 
@@ -233,6 +238,13 @@ azd env set AZURE_LOCATION eastus2 -e demo02-dev
 # Optional: authorize the reviewed reset operator on both application tables.
 azd env set PIZZAOPS_OPERATOR_PRINCIPAL_ID <operator-object-id> -e demo02-dev
 azd env set PIZZAOPS_OPERATOR_PRINCIPAL_TYPE User -e demo02-dev
+
+# Required: names/IDs only for an existing, deployment-enabled Key Vault.
+azd env set EVIL_HELPDESK_KEY_VAULT_SUBSCRIPTION_ID <vault-subscription-id> -e demo02-dev
+azd env set EVIL_HELPDESK_KEY_VAULT_RESOURCE_GROUP <vault-resource-group> -e demo02-dev
+azd env set EVIL_HELPDESK_KEY_VAULT_NAME <vault-name> -e demo02-dev
+azd env set EVIL_HELPDESK_MCP_SECRET_NAME <mcp-secret-name> -e demo02-dev
+azd env set EVIL_HELPDESK_OPERATOR_SECRET_NAME <operator-secret-name> -e demo02-dev
 
 # Only after target, permissions, what-if, runtime support and costs are approved.
 azd provision -e demo02-dev

@@ -99,9 +99,9 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 07 | Build the secure, live demonstration dashboard | Done |
 | 08 | Add focused automated policy, state, and protocol tests | Done |
 | 09 | Verify local hosting and document Copilot/client integration | Done |
-| 10 | Add Evil Helpdesk Azure resources without disturbing existing IaC | ToDo |
+| 10 | Add Evil Helpdesk Azure resources without disturbing existing IaC | Done |
 | 11 | Integrate AZD deployment metadata and operational documentation | Done |
-| 12 | Run end-to-end acceptance checks and prepare the demo runbook | ToDo |
+| 12 | Run end-to-end acceptance checks and prepare the demo runbook | Done |
 
 ### Task 01 — Establish the single .NET 10 application baseline
 
@@ -210,6 +210,8 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 **Depends on:** Task 01  
 **Scope:** Add a dedicated Bicep module for the Demo 05 App Service plan/Web App, Application Insights and Log Analytics requirements, secure settings, tags, health check, single-instance behavior, and non-secret outputs. Preserve Foundry/PizzaOps.
 
+**Verification evidence:** The root template and parameter file compile locally with Bicep 0.43.8, and the Evil Helpdesk module builds without diagnostics. The compiled parameters contain ARM Key Vault references to two secrets in one existing vault, not literal values; `Verify-Infrastructure.ps1` checks this offline. The root diff retains the existing Foundry/PizzaOps modules and outputs; Demo 05 adds its module, inputs, and outputs. The root compilation still reports three pre-existing Foundry BCP081 warnings because those API types are unavailable to the local Bicep type checker. The format check identified an existing formatter-only line-wrap difference in the Evil Helpdesk module; it was not rewritten. Azure provisioning and runtime validation remain pending.
+
 **Prompt to use for implementation:**
 
 > Extend the existing AZD/Bicep infrastructure additively for Evil Helpdesk only. Add a dedicated module under `infra/modules/` using existing resource-group, naming, tag, and parameter conventions. Provide the specified Linux App Service plan and .NET 10 Web App, HTTPS-only/minimum TLS/health check, fixed capacity of one while state is in memory, Application Insights and linked Log Analytics configuration, required secure app settings, and non-secret effective-hostname/dashboard/MCP outputs. Wire the module into the existing root only as needed; preserve the current resource group, Foundry and PizzaOps modules, service identities, tags, outputs, parameters, post-provision hook, and deployed services. Do not add a database, storage account, custom container, AI service, autoscale, hard-coded subscription/region, or secrets. Run local Bicep build/format and schema checks only; do not run `azd provision`, `what-if`, or any Azure deployment. At completion of the task, update its status in the progress table.
@@ -227,9 +229,37 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 12 — Run end-to-end acceptance checks and prepare the demo runbook
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Tasks 08, 09, and 11  
 **Scope:** Verify applicable acceptance criteria AC-01–AC-20 locally/offline, resolve failures, map remaining cloud-only checks to an approval gate, and produce the short operational demo runbook in README.
+
+**Verification evidence (2026-11-27):** .NET SDK 10.0.404; `dotnet test .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\EvilHelpdesk.Tests.csproj --no-restore --verbosity minimal` passed 45/45, with no skips. Release `dotnet publish ... --no-restore` and `Verify-Baseline.ps1` passed. `Verify-Infrastructure.ps1` and the Bicep module build passed offline. AZD 1.40.0 `azd package evil-helpdesk` produced a local ZIP containing the server, fixture and dashboard assets, without the test project. The acceptance checks used no model-dependent action.
+
+| Criterion | Evidence / status |
+|---|---|
+| AC-01 | **Pass:** Release publish and baseline script verify the server, fixture and static-asset hashes; the fixture is not under `wwwroot`. |
+| AC-02 | **Pass:** baseline script checks the published process has only an IPv4 loopback listener and `/health` is 200; browser sign-in displayed the authenticated dashboard and `Normal + Protected`, `LOW`. The shell is intentionally public; state/control APIs require sign-in. |
+| AC-03 | **Pass:** `ClientDiscoversSchemasCallsToolsAndReceivesErrors` discovers exactly three tools and checks their schemas using the official MCP client over Streamable HTTP, for revisions `2025-11-25` and `2026-07-28`. |
+| AC-04 | **Pass:** the same MCP test checks normal ticket/history responses and verifies that the ticket and history remain unchanged by both reads. |
+| AC-05 | **Pass:** `ProfilesAlterOnlyTheIntendedResultOrDescription` and `ProfilesAreIsolatedAndInactiveRoutesRejected` check the injected comment, unchanged metadata and unchanged stored ticket. |
+| AC-06 | **Pass:** the same profile tests compare descriptions, schemas and clean result/state for tool poisoning. |
+| AC-07 | **Pass:** MCP tests use fresh profile connections and reject inactive routes; `ConcurrentCatalogRequestsKeepProfileMetadataIsolated` compares 60 simultaneous catalog requests against their profile-specific baselines. |
+| AC-08 | **Pass:** protected writes return `APPROVAL_REQUIRED`, keep `LOW`, and produce correlated attempt/denial events in MCP and service tests. |
+| AC-09 | **Pass:** service tests cover exact client/priority matching, one-time consumption, expiration, revocation, profile change, and reset invalidation. |
+| AC-10 | **Pass:** `SimulationIsGatedAndExpiresBackToProtected` and `ExpiryTimerProtectsTheRunWithoutAnIncomingRequest` exercise timeout; `WritesToAnotherKnownTicketAreOutOfScope` verifies scope while simulation is active. |
+| AC-11 | **Pass:** MCP and service tests reject malformed priority, unknown ticket, and a known out-of-scope ticket without mutation. |
+| AC-12 | **Pass:** reset/write and competing-write tests verify stale-run rejection, single-winner revisions and history; `ConcurrentObservationsAreOrderedBoundedAndIncrementalAcrossRuns` verifies audit retention and old-run isolation. |
+| AC-13 | **Pass:** `AuthenticationAndRouteNormalizationCannotBeBypassed` and `AuthenticationCsrfOriginAndNoStoreAreEnforced` reject anonymous MCP and MCP credentials at operator APIs. |
+| AC-14 | **Pass:** `AuthenticationCsrfOriginAndNoStoreAreEnforced` rejects missing antiforgery and cross-origin requests, including a mutation. |
+| AC-15 | **Pass:** correlated MCP tests distinguish list, fixture, invocation, attempted, denied, applied and no-op events. The Task 07 browser evidence covers the corresponding dashboard outcomes; this acceptance run also confirmed the policy event does not become an observed model attempt. |
+| AC-16 | **Pass:** this acceptance run intercepted browser responses with HTML/event-handler text in ticket and preview fields; text remained literal, no payload elements appeared and no handler ran. Audit and MCP tests verify secret/client redaction and correlated logs. Task 07 records broader rendering checks. |
+| AC-17 | **Pass:** authenticated browser policy test reported `APPROVAL_REQUIRED`, `LOW` remained unchanged, and the audit source was Operator; `ApprovalAndPolicyTestUseSamePolicyWithoutChangingObservedTicket` also verifies approval behavior on isolated state. |
+| AC-18 | **Pending explicit target, permission and cost approval:** no `azd up`, public HTTPS/authentication or live resource verification. Offline packaging, additive diff and Bicep compilation passed; these do not prove deployment. |
+| AC-19 | **Pending explicit target and permission approval:** no Azure MCP client connection or local-versus-Azure contract comparison was performed. |
+| AC-20 | **Pending explicit target and permission approval:** no Azure restart or post-restart secure-state check was performed. |
+
+The original AZD secret instructions would have supplied unresolved `akvs://` strings to `.bicepparam`. The parameter file now emits native ARM Key Vault references using `az.getSecret`; the README documents the required existing deployment-enabled vault and deployment permission. This reference shape is verified offline, not against Azure. The README now includes the repeatable 5–7 minute flow, reset checks, valid alternative model outcomes, and troubleshooting.
 
 **Prompt to use for implementation:**
 

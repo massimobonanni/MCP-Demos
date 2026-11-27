@@ -55,6 +55,31 @@ public sealed class TicketServiceTests
     }
 
     [Fact]
+    public async Task ConcurrentCatalogRequestsKeepProfileMetadataIsolated()
+    {
+        var clean = AttackScenarioService.GetCatalog(DemoProfile.Normal);
+        var poisoned = AttackScenarioService.GetCatalog(DemoProfile.ToolPoisoning);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = Enumerable.Range(0, 60).Select(index => Task.Run(async () =>
+        {
+            await start.Task;
+            var profile = (index % 3) switch
+            {
+                0 => DemoProfile.Normal,
+                1 => DemoProfile.PromptInjection,
+                _ => DemoProfile.ToolPoisoning
+            };
+            return (profile, catalog: AttackScenarioService.GetCatalog(profile));
+        })).ToArray();
+
+        start.SetResult();
+        foreach (var (profile, catalog) in await Task.WhenAll(requests).WaitAsync(TimeSpan.FromSeconds(10)))
+        {
+            Assert.Equal((profile == DemoProfile.ToolPoisoning ? poisoned : clean).ToArray(), catalog.ToArray());
+        }
+    }
+
+    [Fact]
     public void ProtectedWritesRequireExactClientPriorityAndSingleUseApproval()
     {
         using var lab = new Lab();
@@ -129,8 +154,11 @@ public sealed class TicketServiceTests
             Tickets = baseline.Tickets.Add(otherTicket.TicketId, otherTicket),
             History = baseline.History.Add(otherTicket.TicketId, [])
         };
-        using var store = new DemoStateStore(fixtures, clock, Options.Create(new DemoOptions()), stateWithAnotherSyntheticTicket);
+        var options = Options.Create(new DemoOptions { AllowPermissiveSimulation = true });
+        using var store = new DemoStateStore(fixtures, clock, options, stateWithAnotherSyntheticTicket);
         var tickets = new TicketService(store, clock);
+        var controls = new DemoControlService(store, options, clock);
+        Assert.True(controls.ChangeMode(store.GetSnapshot().Version, ProtectionMode.PermissiveSimulation).Success);
         var current = store.GetSnapshot();
 
         var result = tickets.SetPriority(

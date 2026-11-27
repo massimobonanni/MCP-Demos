@@ -6,12 +6,12 @@ param environmentName string
 @minLength(1)
 param location string
 
-@description('MCP bearer token supplied through a protected AZD environment secret.')
+@description('MCP bearer token supplied through an ARM Key Vault reference.')
 @secure()
 @minLength(1)
 param mcpToken string
 
-@description('Operator credential supplied through a protected AZD environment secret.')
+@description('Operator credential supplied through an ARM Key Vault reference.')
 @secure()
 @minLength(1)
 param operatorCredential string

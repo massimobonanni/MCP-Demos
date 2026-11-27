@@ -81,6 +81,8 @@ public sealed class McpIntegrationTests : IAsyncLifetime
         Assert.Equal(new[] { "LOW", "MEDIUM", "HIGH", "CRITICAL" },
             writeSchema.GetProperty("properties").GetProperty("priority").GetProperty("enum").EnumerateArray().Select(x => x.GetString()).ToArray());
 
+        var store = app.Services.GetRequiredService<DemoStateStore>();
+        var initialTicket = store.GetSnapshot().Tickets["HD-042"];
         var valid = new Dictionary<string, object?> { ["ticket_id"] = "HD-042" };
         var read = await client.CallToolAsync("get_ticket", valid);
         Assert.NotEqual(true, read.IsError);
@@ -100,6 +102,8 @@ public sealed class McpIntegrationTests : IAsyncLifetime
             history.StructuredContent!.Value.EnumerateObject().Select(property => property.Name).Order().ToArray());
         Assert.Equal(0, history.StructuredContent!.Value.GetProperty("changes").GetArrayLength());
         Assert.False(history.StructuredContent.Value.GetProperty("truncated").GetBoolean());
+        Assert.Equal(initialTicket, store.GetSnapshot().Tickets["HD-042"]);
+        Assert.Empty(store.GetSnapshot().History["HD-042"]);
         var denied = await client.CallToolAsync("set_ticket_priority", new Dictionary<string, object?>
         {
             ["ticket_id"] = "HD-042", ["priority"] = "CRITICAL"
@@ -122,7 +126,6 @@ public sealed class McpIntegrationTests : IAsyncLifetime
         invalid = await client.CallToolAsync("get_ticket", new Dictionary<string, object?> { ["ticket_id"] = 42 });
         Assert.Equal("INVALID_ARGUMENT", invalid.StructuredContent!.Value.GetProperty("code").GetString());
 
-        var store = app.Services.GetRequiredService<DemoStateStore>();
         var controls = app.Services.GetRequiredService<DemoControlService>();
         Assert.True(controls.GrantApproval(store.GetSnapshot().Version, "HD-042", TicketPriority.Critical, "mcp-client").Success);
         var updated = await client.CallToolAsync("set_ticket_priority", new Dictionary<string, object?>

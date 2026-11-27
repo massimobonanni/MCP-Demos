@@ -53,12 +53,12 @@ param pizzaOpsOperatorPrincipalId string = ''
 ])
 param pizzaOpsOperatorPrincipalType string = 'User'
 
-@description('MCP bearer token for Evil Helpdesk, supplied through a protected AZD environment secret.')
+@description('MCP bearer token for Evil Helpdesk, supplied through an ARM Key Vault reference.')
 @secure()
 @minLength(1)
 param evilHelpdeskMcpToken string
 
-@description('Operator credential for Evil Helpdesk, supplied through a protected AZD environment secret.')
+@description('Operator credential for Evil Helpdesk, supplied through an ARM Key Vault reference.')
 @secure()
 @minLength(1)
 param evilHelpdeskOperatorCredential string

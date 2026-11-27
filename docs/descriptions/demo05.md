@@ -439,14 +439,16 @@ endpoint; the App Service hostname is publicly reachable by default. Apply and
 verify approved ingress restrictions before provisioning, and do not expose
 this single-operator laboratory to untrusted networks.
 
-The required AZD values are `AZURE_SUBSCRIPTION_ID` and `AZURE_LOCATION`;
-`azd env new` can set them from its subscription and location options. The
-required `EVIL_HELPDESK_MCP_TOKEN` and
-`EVIL_HELPDESK_OPERATOR_CREDENTIAL` values must be different, nonempty
-secrets. Create/choose their Key Vault secrets through an approved process,
-then use `azd env set-secret` to register Key Vault references in the AZD
-environment. The deploying identity must be able to resolve those references.
-They flow through secure Bicep parameters into the `DemoSecurity__McpToken`
+The required AZD values include `AZURE_SUBSCRIPTION_ID` and `AZURE_LOCATION`;
+`azd env new` can set them from its subscription and location options. Create
+or choose two different, nonempty secrets in one existing Key Vault through an
+approved process. The vault must allow template deployments and the deploying
+identity must have `Microsoft.KeyVault/vaults/deploy/action`. Configure the
+vault subscription, resource group and name, plus the two secret names, as
+AZD environment values. `main.bicepparam` uses `az.getSecret` to create ARM
+Key Vault references; do not use `azd env set-secret` in this parameter-file
+flow because its `akvs://` references are not resolved here. The secrets flow
+through secure Bicep parameters into the `DemoSecurity__McpToken`
 and `DemoSecurity__OperatorCredential` App Service settings; neither value is
 an output. Never put secret values in source, command history, logs, or
 deployment outputs.
@@ -459,8 +461,11 @@ azd auth login
 az login # Required by the existing root post-provision hook.
 $environment = "<environment-name>"
 azd env new $environment --subscription "<subscription-id>" --location "<supported-region>"
-azd env set-secret EVIL_HELPDESK_MCP_TOKEN -e $environment
-azd env set-secret EVIL_HELPDESK_OPERATOR_CREDENTIAL -e $environment
+azd env set EVIL_HELPDESK_KEY_VAULT_SUBSCRIPTION_ID "<vault-subscription-id>" -e $environment
+azd env set EVIL_HELPDESK_KEY_VAULT_RESOURCE_GROUP "<vault-resource-group>" -e $environment
+azd env set EVIL_HELPDESK_KEY_VAULT_NAME "<vault-name>" -e $environment
+azd env set EVIL_HELPDESK_MCP_SECRET_NAME "<mcp-secret-name>" -e $environment
+azd env set EVIL_HELPDESK_OPERATOR_SECRET_NAME "<operator-secret-name>" -e $environment
 
 # Only after reviewing and approving the shared deployment target and costs.
 azd up -e $environment
