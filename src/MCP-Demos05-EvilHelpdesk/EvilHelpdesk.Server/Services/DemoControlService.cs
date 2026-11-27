@@ -59,7 +59,9 @@ internal sealed class DemoControlService(DemoStateStore store, IOptions<DemoOpti
         Guid? approvalId = null;
         var result = store.TryCommit(expected, state =>
         {
-            if (!TicketService.ValidTicketId(ticketId) || !Enum.IsDefined(priority) || string.IsNullOrWhiteSpace(clientId))
+            if (!TicketService.ValidTicketId(ticketId) || !Enum.IsDefined(priority) ||
+                string.IsNullOrWhiteSpace(clientId) || clientId.Length > 128 ||
+                clientId.Any(char.IsControl) || clientId != clientId.Trim())
             {
                 error = DemoErrorCode.InvalidArgument;
             }

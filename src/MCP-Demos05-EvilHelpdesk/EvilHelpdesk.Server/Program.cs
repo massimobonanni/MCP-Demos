@@ -1,7 +1,11 @@
 using EvilHelpdesk.Configuration;
+using EvilHelpdesk.Endpoints;
 using EvilHelpdesk.Mcp;
+using EvilHelpdesk.Security;
 using EvilHelpdesk.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using ModelContextProtocol.Protocol;
+using System.Threading.RateLimiting;
 
 await Program.CreateApp(args).RunAsync();
 
@@ -32,6 +36,59 @@ internal partial class Program
             .ValidateOnStart();
 
         builder.Services.AddHealthChecks();
+        builder.Services.AddProblemDetails();
+        builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.AllowDuplicateProperties = false);
+        builder.Services.AddSingleton<OperatorSessions>();
+        builder.Services.AddAntiforgery(options =>
+        {
+            options.HeaderName = "X-CSRF-TOKEN";
+            options.Cookie.Name = "EvilHelpdesk-Antiforgery";
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SameSite = SameSiteMode.Strict;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        });
+        builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(options =>
+            {
+                options.Cookie.Name = "EvilHelpdesk-Operator";
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SameSite = SameSiteMode.Strict;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.ExpireTimeSpan = OperatorSessions.Duration;
+                options.SlidingExpiration = false;
+                options.Events.OnValidatePrincipal = context =>
+                {
+                    var sessions = context.HttpContext.RequestServices.GetRequiredService<OperatorSessions>();
+                    if (!sessions.IsValid(context.Principal?.FindFirst(OperatorSessions.Claim)?.Value))
+                    {
+                        context.RejectPrincipal();
+                    }
+                    return Task.CompletedTask;
+                };
+                options.Events.OnRedirectToLogin = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                };
+                options.Events.OnRedirectToAccessDenied = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return Task.CompletedTask;
+                };
+            });
+        builder.Services.AddAuthorizationBuilder()
+            .AddPolicy(OperatorSecurity.Policy, policy =>
+                policy.RequireAuthenticatedUser().RequireRole(OperatorSecurity.Policy));
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("operator-login", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                }));
+        });
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<TicketFixtureCatalog>();
         builder.Services.AddSingleton<DemoStateStore>();
@@ -50,10 +107,31 @@ internal partial class Program
         var app = builder.Build();
         _ = app.Services.GetRequiredService<DemoStateStore>();
 
+        app.UseExceptionHandler();
+        app.UseStatusCodePages(async context =>
+        {
+            var http = context.HttpContext;
+            if (http.Request.Path.StartsWithSegments("/api/demo") || http.Request.Path.StartsWithSegments("/operator"))
+            {
+                await Results.Problem(statusCode: http.Response.StatusCode).ExecuteAsync(http);
+            }
+        });
+        app.Use(OperatorSecurity.GuardAsync);
         app.UseMiddleware<McpRequestMiddleware>();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseRateLimiter();
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.MapHealthChecks("/health");
+        app.MapGet("/operator/antiforgery", OperatorSecurity.Token);
+        app.MapPost("/operator/login", OperatorSecurity.Login)
+            .AddEndpointFilter(OperatorSecurity.ValidateCsrf)
+            .RequireRateLimiting("operator-login");
+        app.MapPost("/operator/logout", OperatorSecurity.Logout)
+            .RequireAuthorization(OperatorSecurity.Policy)
+            .AddEndpointFilter(OperatorSecurity.ValidateCsrf);
+        app.MapDemoEndpoints();
         app.MapMcp("/mcp");
         app.MapMcp("/mcp/normal");
         app.MapMcp("/mcp/prompt-injection");

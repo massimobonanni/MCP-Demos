@@ -6,8 +6,9 @@ Evil Helpdesk is a single-process laboratory for demonstrating MCP tool
 security with synthetic helpdesk data.
 
 > [!IMPORTANT]
-> The MCP interface is implemented; operator authentication, controls, and the
-> dashboard are not yet implemented. Do not expose it to untrusted networks.
+> The MCP and operator APIs are implemented; the dashboard is not yet
+> implemented. This is a single-operator laboratory, not production
+> authentication. Do not expose it to untrusted networks.
 
 The baseline validates configuration at startup, serves a placeholder page and a
 minimal `/health` endpoint, and publishes the synthetic fixture outside `wwwroot`.
@@ -35,8 +36,8 @@ restores the fixed ticket (including ticket revision 1), selects `Normal +
 Protected`, removes mode expiry/approvals/history, and replaces the displayed
 audit with a new-run reset event. Earlier snapshots remain unchanged.
 
-The store's transition API is for trusted in-process application services only,
-not an exposed operator/MCP API. Ticket writes check the authenticated client
+The store's transition API is for trusted in-process application services only.
+Ticket writes check the authenticated client
 context, active profile, run and revision, ticket scope, mode, and exact
 approval within one transition. Protected changes require a matching,
 unexpired, single-use approval; even a no-op requires access but consumes no
@@ -70,12 +71,50 @@ changing shared tool descriptions. Start a fresh client connection and
 conversation when comparing profiles. The SDK's tool annotations are hints,
 not authorization.
 
-The application currently starts in Normal + Protected. Operator profile
-selection and approval APIs are not implemented yet, so other profiles and
-approved writes are presently exercised by the integration tests only.
-Discovery observation is not yet recorded; do not infer that a client or model
+The application starts in Normal + Protected. Discovery observation is not yet
+recorded; do not infer that a client or model
 read metadata from an invocation or a published catalog. The dashboard will
 need to show the active route when operator controls are implemented.
+
+## Operator API and sessions
+
+The operator credential is separate from the MCP bearer token. Use a strong,
+random, unique credential, and never put it in a URL, source file, or logs.
+Operator sessions use HttpOnly, SameSite=Strict cookies, expire after 30
+minutes without renewal, and are invalidated on logout or process restart.
+Login is rate-limited to five attempts per minute per remote address. This
+in-memory mechanism assumes one operator and one application instance; it is
+not a replacement for production identity management or network restrictions.
+The operator API requires HTTPS except when both connection endpoints are
+loopback. A TLS-terminating proxy must be configured with a trusted forwarded
+headers configuration before external hosting is enabled.
+
+To establish a session with a same-origin client:
+
+1. `GET /operator/antiforgery`, retaining the antiforgery cookie and the
+   returned `token`.
+2. `POST /operator/login` with JSON `{ "credential": "<operator credential>" }`
+   and the token in `X-CSRF-TOKEN`. Retain the operator session cookie.
+3. Request `/operator/antiforgery` again after login, and use the new token in
+   `X-CSRF-TOKEN` for every subsequent mutation, including logout.
+
+`GET /api/demo/state` supplies the `runId` and `revision` needed by all
+mutations. Send these as `expectedRunId` and `expectedRevision` in each POST
+body; for `DELETE /api/demo/approvals/{id}` send them as query parameters.
+Refresh state and retry deliberately after a 409 conflict. Profile selection
+starts a new run and restores Protected mode; reset additionally selects Normal.
+Approvals match the shared MCP identity `mcp-client`. Permissive simulation is
+available only when explicitly enabled in server configuration and expires.
+
+`POST /api/demo/verify-policy` uses the same priority-write policy against an
+isolated state copy. Its response is labeled **Policy test — not a model call**;
+it records a policy-verification event but neither changes the observed ticket
+nor consumes a live approval. `GET /api/demo/audit` offers bounded incremental
+reads and indicates removed events; `/api/demo/audit/export` exposes only the
+allowlisted audit fields, never credentials, cookies, or client identifiers.
+All operator responses are no-store, and cross-origin requests are rejected.
+Examples of every route are in `EvilHelpdesk.Server\EvilHelpdesk.http`; fill
+in temporary tokens and preconditions outside version control.
 
 ## Installation
 

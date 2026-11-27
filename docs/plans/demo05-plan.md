@@ -94,7 +94,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 02 | Implement ticket models, fixtures, and synchronized state | Done |
 | 03 | Implement ticket operations, profiles, and authorization policy | Done |
 | 04 | Expose the MCP server and three profile-aware tools | Done |
-| 05 | Implement authenticated operator APIs and controls | ToDo |
+| 05 | Implement authenticated operator APIs and controls | Done |
 | 06 | Implement bounded audit and operational observability | ToDo |
 | 07 | Build the secure, live demonstration dashboard | ToDo |
 | 08 | Add focused automated policy, state, and protocol tests | ToDo |
@@ -147,7 +147,8 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 05 — Implement authenticated operator APIs and controls
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Task 03  
 **Scope:** Implement `DemoOperator` authentication/policy and the `/api/demo/*` contracts for status, profile/mode changes, approvals, reset, policy verification, and audit export. Add CSRF, concurrency, error status, and no-cache behavior.
 

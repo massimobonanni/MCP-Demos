@@ -27,14 +27,20 @@ internal sealed class DemoStateStore : IDisposable
     }
 
     public DemoStateStore(TicketFixtureCatalog fixtures, TimeProvider timeProvider, IOptions<DemoOptions> options)
+        : this(fixtures, timeProvider, options, null)
+    {
+    }
+
+    internal DemoStateStore(TicketFixtureCatalog fixtures, TimeProvider timeProvider, IOptions<DemoOptions> options, DemoState? snapshot)
     {
         ArgumentNullException.ThrowIfNull(fixtures);
         ArgumentNullException.ThrowIfNull(timeProvider);
         this.fixtures = fixtures;
         this.timeProvider = timeProvider;
         auditCapacity = options.Value.AuditCapacity;
-        state = CreateBaseline(1);
+        state = snapshot ?? CreateBaseline(1);
         expiryTimer = timeProvider.CreateTimer(_ => Expire(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        ScheduleExpiry();
     }
 
     public DemoState GetSnapshot()
@@ -135,7 +141,9 @@ internal sealed class DemoStateStore : IDisposable
             type, current.Profile, current.ProtectionMode, toolName, ticketId, requested, decision, reason,
             previous, currentPriority);
         var audit = current.Audit.Add(entry);
-        return current with { Audit = audit.Length > auditCapacity ? audit.RemoveRange(0, audit.Length - auditCapacity) : audit };
+        var removed = Math.Max(0, audit.Length - auditCapacity);
+        return current with { Audit = removed > 0 ? audit.RemoveRange(0, removed) : audit,
+            AuditDropped = checked(current.AuditDropped + removed) };
     }
 
     private void Expire()

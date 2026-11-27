@@ -29,7 +29,8 @@ internal sealed record DemoState(
     ImmutableDictionary<string, Ticket> Tickets,
     ImmutableDictionary<string, ImmutableArray<TicketHistoryEntry>> History,
     ImmutableDictionary<Guid, Approval> Approvals,
-    ImmutableArray<AuditEvent> Audit)
+    ImmutableArray<AuditEvent> Audit,
+    long AuditDropped = 0)
 {
     public StateVersion Version => new(RunId, Revision);
 }

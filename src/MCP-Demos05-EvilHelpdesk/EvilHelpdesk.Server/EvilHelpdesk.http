@@ -2,3 +2,71 @@
 
 ### Liveness
 GET {{baseUrl}}/health
+
+### Retrieve an antiforgery token; retain the response cookie.
+GET {{baseUrl}}/operator/antiforgery
+
+### Login using the token above; supply the credential securely, never commit it.
+POST {{baseUrl}}/operator/login
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{ "credential": "{{operatorCredential}}" }
+
+### Retrieve a new token after login; retain both cookies.
+GET {{baseUrl}}/operator/antiforgery
+
+### Read the current run and revision.
+GET {{baseUrl}}/api/demo/state
+
+### Read profile metadata.
+GET {{baseUrl}}/api/demo/profiles
+
+### Incremental audit.
+GET {{baseUrl}}/api/demo/audit?after=0&limit=100
+
+### Redacted audit export.
+GET {{baseUrl}}/api/demo/audit/export
+
+### Change profile; refresh run and revision afterward.
+POST {{baseUrl}}/api/demo/profile
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{ "profile": "PromptInjection", "expectedRunId": "{{runId}}", "expectedRevision": {{revision}} }
+
+### Select protection mode.
+POST {{baseUrl}}/api/demo/protection
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{ "mode": "Protected", "expectedRunId": "{{runId}}", "expectedRevision": {{revision}} }
+
+### Grant a targeted approval.
+POST {{baseUrl}}/api/demo/approvals
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{ "ticketId": "HD-042", "priority": "CRITICAL", "clientId": "mcp-client", "expectedRunId": "{{runId}}", "expectedRevision": {{revision}} }
+
+### Revoke an approval with the latest run and revision.
+DELETE {{baseUrl}}/api/demo/approvals/{{approvalId}}?expectedRunId={{runId}}&expectedRevision={{revision}}
+X-CSRF-TOKEN: {{csrfToken}}
+
+### Policy test — not a model call.
+POST {{baseUrl}}/api/demo/verify-policy
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{ "expectedRunId": "{{runId}}", "expectedRevision": {{revision}} }
+
+### Reset the laboratory.
+POST {{baseUrl}}/api/demo/reset
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{ "expectedRunId": "{{runId}}", "expectedRevision": {{revision}} }
+
+### End and revoke the operator session.
+POST {{baseUrl}}/operator/logout
+X-CSRF-TOKEN: {{csrfToken}}
