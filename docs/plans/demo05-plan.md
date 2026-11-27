@@ -98,7 +98,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 06 | Implement bounded audit and operational observability | Done |
 | 07 | Build the secure, live demonstration dashboard | Done |
 | 08 | Add focused automated policy, state, and protocol tests | Done |
-| 09 | Verify local hosting and document Copilot/client integration | ToDo |
+| 09 | Verify local hosting and document Copilot/client integration | Done |
 | 10 | Add Evil Helpdesk Azure resources without disturbing existing IaC | ToDo |
 | 11 | Integrate AZD deployment metadata and operational documentation | ToDo |
 | 12 | Run end-to-end acceptance checks and prepare the demo runbook | ToDo |
@@ -194,9 +194,11 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 09 — Verify local hosting and document Copilot/client integration
 
-**Status:** ToDo  
+**Status:** Done
 **Depends on:** Tasks 07 and 08  
 **Scope:** Prove loopback-only local operation, health/dashboard access, MCP client connectivity, fresh profile discovery procedure, safe secret setup, and local reset behavior. Document exact supported configuration variants and limitations.
+
+**Verification evidence:** With the repository-selected .NET SDK 10.0.404, locked restore, solution build, and the full test suite passed (44 passed). Release publish and `Verify-Baseline.ps1` passed, confirming only an IPv4 `127.0.0.1` listener, `/health` HTTP 200, dashboard shell HTTP 200, unauthenticated dashboard-state API HTTP 401, host filtering, and published assets. A discovery-only GitHub Copilot CLI 1.0.114 session loaded a temporary native HTTP `mcpServers` configuration and discovered all three tools; no ticket tool was invoked and no approval override was supplied. Official C# MCP client integration tests cover Streamable HTTP revisions `2025-11-25` and `2026-07-28`, fresh profile connections, protected write denial, and unchanged `LOW` priority. A dashboard API integration test verifies each audit entry reports the profile of its actual request. VS Code 1.148.0 is installed, but a separate interactive VS Code chat session was not run.
 
 **Prompt to use for implementation:**
 

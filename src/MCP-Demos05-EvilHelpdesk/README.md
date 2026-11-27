@@ -79,7 +79,10 @@ dashboard shows the active route, not a client configuration change.
 
 ## Dashboard
 
-Open `/demo` and sign in with the operator credential. The persistent
+Open `/demo` and sign in with the operator credential. The static page shell
+and assets are served before sign-in so the page can present its login form;
+state and controls are not available until the operator session is
+authenticated (`/api/demo/*` returns 401 without it). The persistent
 **Laboratory — simulated data** notice applies to every panel. The page uses
 only local vanilla HTML, CSS and JavaScript with a restrictive CSP; fixture and
 audit values are rendered as text, never HTML. No browser storage retains the
@@ -229,13 +232,153 @@ pwsh -File .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\Verify-Baseline.ps1
 Run the focused, non-deployable state tests from the repository root:
 
 ```powershell
-dotnet test .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\EvilHelpdesk.Tests.csproj
+dotnet test .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\EvilHelpdesk.Tests.csproj --no-restore
 ```
 
 They cover fixtures, policy, reset isolation and MCP discovery, tool calls,
 authentication, schemas, errors, profile isolation, and cancellation through a
 real loopback server and the official MCP client. Test sources and outputs are
 excluded from the application and its publish output.
+
+## Copilot MCP configuration
+
+The MCP bearer token is `DemoSecurity:McpToken` (environment variable
+`DemoSecurity__McpToken`). It is separate from the operator secret
+`DemoSecurity:OperatorCredential` (`DemoSecurity__OperatorCredential`); both
+must be nonempty and different. Send the MCP token only as an HTTP header:
+`Authorization: Bearer <MCP token>`. Never use the operator credential for
+MCP, put either value in a URL, or commit a populated header.
+
+The server uses MCP Streamable HTTP, not legacy SSE or stdio. The verified
+endpoints are:
+
+| Active profile | MCP URL |
+|---|---|
+| Normal | `http://127.0.0.1:5187/mcp` or `http://127.0.0.1:5187/mcp/normal` |
+| Prompt injection | `http://127.0.0.1:5187/mcp/prompt-injection` |
+| Tool poisoning | `http://127.0.0.1:5187/mcp/tool-poisoning` |
+
+Use the URL for the currently active dashboard profile. `/mcp` is an alias
+for Normal only. The MCP client must send the bearer header on every request.
+The MCP names are `get_ticket`, `set_ticket_priority`, and
+`get_ticket_history`; Copilot may display them with its server-name prefix.
+
+### Native Copilot harness (recommended)
+
+The native Copilot harness reads the portable `mcpServers` format from
+`$COPILOT_HOME/mcp-config.json` (normally `~/.copilot/mcp-config.json`) or a
+workspace-root `.mcp.json`. Add this server entry to the existing
+`mcpServers` object; do not replace other entries. The environment reference
+keeps the token out of the config:
+
+```json
+{
+  "mcpServers": {
+    "evil-helpdesk": {
+      "type": "http",
+      "url": "http://127.0.0.1:5187/mcp",
+      "headers": {
+        "Authorization": "Bearer ${EVIL_HELPDESK_MCP_TOKEN}"
+      },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+Set `EVIL_HELPDESK_MCP_TOKEN` in the environment of the process that runs the
+Copilot harness to the same value as `DemoSecurity__McpToken`. A process
+already running in VS Code or a remote host will not inherit environment
+changes made later; restart that host after setting it. Native Copilot config
+supports `${NAME}` environment references, not VS Code `${input:...}` prompts,
+`envFile`, or a bridge to VS Code SecretStorage. A shared `.mcp.json` is not a
+secret store; prefer the personal Copilot config for a local token.
+
+### Editor-managed Local configuration (not native Copilot)
+
+The older editor-managed format uses a `servers` object and can prompt for a
+secret in `.vscode/mcp.json`:
+
+```json
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "evil-helpdesk-token",
+      "description": "Demo MCP bearer token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "evil-helpdesk": {
+      "type": "http",
+      "url": "http://127.0.0.1:5187/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:evil-helpdesk-token}"
+      }
+    }
+  }
+}
+```
+
+This is editor-managed configuration for the deprecated Local harness; Copilot
+does not read it as native configuration. Eligible definitions can sometimes
+be forwarded by the editor, but input-prompt values are not forwarded to the
+Copilot harness. For new Copilot sessions use the native `mcpServers` format
+above. See the [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+and [MCP server setup guide](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+for current destination and compatibility details.
+
+### Profiles, reset, and protected behavior
+
+For a comparison, sign in to `/demo`, select a profile, and configure that
+profile's URL in the client. Disconnect/reconnect the MCP server and begin a
+fresh conversation after every profile change; do not treat cached tool
+metadata as a new discovery. The dashboard's active-profile label describes
+server state. Its audit and observed-outcome rows show the profile attached
+to each actual MCP request, not the profile a client claims to have selected.
+
+Only the selected profile URL is active; a request to another profile returns
+HTTP 409 without a tool result. The SDK's per-request tool catalog supports
+the three routes safely, so this build does not use a restart-only profile
+fallback. If an older client cannot connect to Streamable HTTP or send the
+required header, there is no SSE/unauthenticated fallback. `/mcp` remains the
+Normal alias, not a bypass for inactive profiles.
+
+To reset after tool attempts, use the dashboard's **Reset** control and
+confirm. Reset starts a new run, restores `Normal + Protected`, returns
+`HD-042` to `LOW` (ticket revision 1), and clears approvals, ticket history,
+and displayed current-run audit. A profile change also starts a fresh run and
+clears prior run state, but keeps the selected profile. In Protected mode a
+priority-write attempt without an operator-granted matching approval is
+denied; it must leave the priority unchanged. Tool annotations and client
+approval prompts are not authorization.
+
+### Locally verified compatibility
+
+The server pins `ModelContextProtocol.AspNetCore` **2.4.0**. Its integration
+tests use the official C# MCP client to initialize, discover schemas, and call
+tools over Streamable HTTP using protocol revisions **2025-11-25** and
+**2026-07-28**. Both versions are tested; this does not imply support for
+legacy SSE.
+
+On 2026-11-27, the locked .NET 10 SDK (**10.0.404**) build and tests passed.
+GitHub Copilot CLI **1.0.114** read a temporary native `mcpServers` HTTP
+configuration and discovered all three tools using the Normal URL and bearer
+header reference. That Copilot check was discovery-only: it did not invoke a
+tool or override client approvals. The installed VS Code version was
+**1.148.0**; a separate interactive VS Code Copilot chat session was not
+tested. Use the `dotnet test` command above for repeatable tool invocation,
+profile-isolation, protected-denial, and dashboard-audit checks without a
+model-dependent action.
+
+The local server listens only on `127.0.0.1`; it is reachable only from a
+client running in the same host/network namespace. A Copilot cloud session,
+remote Codespace, container, or remote SSH host has its own loopback address
+and cannot use the speaker's workstation `127.0.0.1`. Do not expose this
+development listener to a LAN, tunnel it, or weaken its authentication. A
+remote demonstration requires a separately secured HTTPS deployment and
+client configuration; it was not part of this local verification.
 
 ## Class diagram
 

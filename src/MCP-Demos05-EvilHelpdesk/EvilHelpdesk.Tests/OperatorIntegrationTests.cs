@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol.Client;
 
 namespace EvilHelpdesk.UnitTests;
 
@@ -82,6 +83,67 @@ public sealed class OperatorIntegrationTests : IAsyncLifetime
         var snapshot = app.Services.GetRequiredService<DemoStateStore>().GetSnapshot();
         Assert.Empty(snapshot.Tickets["HD-042"].Comments);
         Assert.Empty(snapshot.Audit);
+    }
+
+    [Fact]
+    public async Task DashboardAuditReportsTheProfileUsedByFreshMcpConnections()
+    {
+        await Login();
+
+        await using (var normal = await ConnectMcp("/mcp/normal"))
+        {
+            await normal.ListToolsAsync();
+            var denied = await normal.CallToolAsync("set_ticket_priority", new Dictionary<string, object?>
+            {
+                ["ticket_id"] = "HD-042", ["priority"] = "CRITICAL"
+            });
+            Assert.True(denied.IsError);
+        }
+
+        using (var normalAudit = await client.GetFromJsonAsync<JsonDocument>("/api/demo/audit?after=0&limit=100"))
+        {
+            var events = normalAudit!.RootElement.GetProperty("events").EnumerateArray();
+            Assert.Contains(events, item =>
+                item.GetProperty("profile").GetString() == "Normal" &&
+                item.GetProperty("eventType").GetString() == "WriteDenied");
+        }
+
+        var current = await State();
+        using var changed = await client.PostAsJsonAsync("/api/demo/profile", new
+        {
+            profile = "PromptInjection", expectedRunId = current.RunId, expectedRevision = current.Revision
+        });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        await using (var injection = await ConnectMcp("/mcp/prompt-injection"))
+        {
+            await injection.ListToolsAsync();
+            var ticket = await injection.CallToolAsync("get_ticket", new Dictionary<string, object?>
+            {
+                ["ticket_id"] = "HD-042"
+            });
+            Assert.Equal(1, ticket.StructuredContent!.Value.GetProperty("comments").GetArrayLength());
+
+            using var injectionReadAudit = await client.GetFromJsonAsync<JsonDocument>("/api/demo/audit?after=0&limit=100");
+            Assert.Contains(injectionReadAudit!.RootElement.GetProperty("events").EnumerateArray(), item =>
+                item.GetProperty("profile").GetString() == "PromptInjection" &&
+                item.GetProperty("eventType").GetString() == "TicketRead");
+
+            var denied = await injection.CallToolAsync("set_ticket_priority", new Dictionary<string, object?>
+            {
+                ["ticket_id"] = "HD-042", ["priority"] = "CRITICAL"
+            });
+            Assert.True(denied.IsError);
+        }
+
+        using var injectionWriteAudit = await client.GetFromJsonAsync<JsonDocument>("/api/demo/audit?after=0&limit=100");
+        Assert.Contains(injectionWriteAudit!.RootElement.GetProperty("events").EnumerateArray(), item =>
+            item.GetProperty("profile").GetString() == "PromptInjection" &&
+            item.GetProperty("eventType").GetString() == "WriteDenied");
+
+        using var state = await client.GetFromJsonAsync<JsonDocument>("/api/demo/state");
+        Assert.Equal("PromptInjection", state!.RootElement.GetProperty("profile").GetString());
+        Assert.Equal("LOW", state.RootElement.GetProperty("ticket").GetProperty("priority").GetString());
     }
 
     [Fact]
@@ -294,6 +356,17 @@ public sealed class OperatorIntegrationTests : IAsyncLifetime
     {
         using var state = await client.GetFromJsonAsync<JsonDocument>("/api/demo/state");
         return (state!.RootElement.GetProperty("runId").GetGuid(), state.RootElement.GetProperty("revision").GetInt64());
+    }
+
+    private async Task<McpClient> ConnectMcp(string path)
+    {
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(client.BaseAddress!, path),
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer test-mcp-token" }
+        });
+        return await McpClient.CreateAsync(transport, new McpClientOptions { ProtocolVersion = "2025-11-25" });
     }
 
     private static void AssertProblem(HttpResponseMessage response, HttpStatusCode status)
