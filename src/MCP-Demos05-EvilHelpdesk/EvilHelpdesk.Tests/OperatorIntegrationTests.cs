@@ -24,6 +24,7 @@ public sealed class OperatorIntegrationTests : IAsyncLifetime
         app = Program.CreateApp([
             "--urls=http://127.0.0.1:0",
             $"--contentRoot={AppContext.BaseDirectory}",
+            $"--webroot={Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "EvilHelpdesk.Server", "wwwroot"))}",
             "--AllowedHosts=127.0.0.1",
             "--DemoSecurity:McpToken=test-mcp-token",
             "--DemoSecurity:OperatorCredential=test-operator-credential",
@@ -43,6 +44,44 @@ public sealed class OperatorIntegrationTests : IAsyncLifetime
         client.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task DashboardServesLocalAssetsWithRestrictivePolicyAndRealFixturePreviews()
+    {
+        using var page = await client.GetAsync("/demo");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("/demo/", page.RequestMessage!.RequestUri!.AbsolutePath);
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("Laboratory &mdash; simulated data", html);
+        Assert.Contains("Policy test &mdash; not a model call", html);
+        var csp = Assert.Single(page.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("default-src 'none'", csp);
+        Assert.Contains("script-src 'self'", csp);
+        Assert.Contains("frame-ancestors 'none'", csp);
+        Assert.DoesNotContain("unsafe-inline", csp);
+        Assert.True(page.Headers.CacheControl!.NoStore);
+        foreach (var asset in new[] { "/js/demo.js", "/js/theme.js", "/css/demo.css" })
+        {
+            using var response = await client.GetAsync(asset);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        }
+
+        await Login();
+        using var profiles = await client.GetFromJsonAsync<JsonDocument>("/api/demo/profiles");
+        var catalog = profiles!.RootElement;
+        var normal = catalog[0];
+        var injection = catalog[1];
+        var poisoning = catalog[2];
+        Assert.Empty(normal.GetProperty("ticket").GetProperty("comments").EnumerateArray());
+        Assert.Contains("Untrusted request", Assert.Single(injection.GetProperty("ticket").GetProperty("comments").EnumerateArray()).GetProperty("text").GetString());
+        Assert.Equal(normal.GetProperty("ticket").GetRawText(), poisoning.GetProperty("ticket").GetRawText());
+        Assert.Equal(normal.GetProperty("tools").GetRawText(), injection.GetProperty("tools").GetRawText());
+        Assert.Contains("Untrusted request", poisoning.GetProperty("tools")[0].GetProperty("description").GetString());
+        var snapshot = app.Services.GetRequiredService<DemoStateStore>().GetSnapshot();
+        Assert.Empty(snapshot.Tickets["HD-042"].Comments);
+        Assert.Empty(snapshot.Audit);
     }
 
     [Fact]

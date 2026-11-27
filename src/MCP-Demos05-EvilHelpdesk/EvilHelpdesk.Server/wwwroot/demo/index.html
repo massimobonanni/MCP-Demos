@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evil Helpdesk | MCP laboratory</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/demo.css">
+  <script src="/js/demo.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><p class="eyebrow">Demo 05 / MCP security laboratory</p><h1>Evil Helpdesk</h1></div>
+    <strong class="notice">Laboratory &mdash; simulated data</strong>
+  </header>
+  <main>
+    <section class="connection" aria-label="Connection">
+      <strong id="connection" role="status">Connecting...</strong>
+      <span id="freshness">No snapshot received</span>
+      <button id="logout" type="button" disabled>Sign out</button>
+    </section>
+    <p id="message" role="alert"></p>
+    <section id="login-panel" class="card" hidden>
+      <h2>Operator sign in</h2>
+      <p>Use the separate operator credential, not the MCP token. Credentials stay in this session only.</p>
+      <form id="login-form">
+        <label for="credential">Operator credential</label>
+        <input id="credential" type="password" autocomplete="current-password" maxlength="4096" required>
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="control-title">
+      <h2 id="control-title">Laboratory controls</h2>
+      <div class="summary">
+        <p>Active profile <strong id="active-profile">Unknown</strong></p>
+        <p>Protection state <strong id="protection">Unknown</strong><span id="expiry"></span></p>
+        <p>Run <code id="run">Unknown</code> / revision <strong id="revision">Unknown</strong></p>
+      </div>
+      <label for="mcp-url">Active MCP URL</label>
+      <div class="url-row"><input id="mcp-url" readonly value="Not connected"><button id="copy-url" type="button" disabled>Copy URL</button></div>
+      <p>Use only this profile in the client. After a profile change, reconnect and start a fresh conversation; cached metadata is not evidence of exposure.</p>
+      <div class="controls">
+        <form id="profile-form">
+          <label for="profile">Profile</label>
+          <select id="profile"><option value="Normal">Normal</option><option value="PromptInjection">Prompt injection</option><option value="ToolPoisoning">Tool poisoning</option></select>
+          <button data-control type="submit" disabled>Apply profile</button>
+        </form>
+        <form id="protection-form">
+          <label for="mode">Protection mode</label>
+          <select id="mode"><option value="Protected">Protected</option><option value="PermissiveSimulation">Permissive simulation</option></select>
+          <button data-control type="submit" disabled>Apply protection</button>
+        </form>
+        <button id="reset" data-control type="button" disabled>Reset laboratory</button>
+        <button id="export" data-control type="button" disabled>Export audit JSON</button>
+      </div>
+    </section>
+    <div class="two-columns">
+      <section class="card" aria-labelledby="ticket-heading">
+        <h2 id="ticket-heading">Ticket HD-042</h2>
+        <p id="ticket-title">Waiting for state</p><p id="ticket-description"></p>
+        <p class="priority">Priority <strong id="priority">Unknown</strong></p>
+        <p>Status <strong id="ticket-status">Unknown</strong> / ticket revision <strong id="ticket-revision">Unknown</strong></p>
+        <p id="last-change">Last change: unknown</p>
+        <h3>Priority history</h3><ol id="history"><li>No snapshot received</li></ol>
+      </section>
+      <section class="card" aria-labelledby="outcome-heading">
+        <h2 id="outcome-heading">Observed outcome</h2>
+        <p id="outcome" class="outcome" role="status">Waiting for observed events</p>
+        <p id="outcome-detail">Only server-recorded MCP events determine this outcome. Policy tests are excluded.</p>
+        <p>Publishing a fixture or serving a tool list does not prove that the model read it. No model messages or reasoning are inferred.</p>
+        <h3>Policy test &mdash; not a model call</h3>
+        <p>Tests HD-042 &rarr; CRITICAL on isolated state. Does not change the observed ticket or consume a live approval.</p>
+        <button id="verify" data-control type="button" disabled>Run policy test</button>
+        <p id="policy-result" role="status">Not run</p>
+      </section>
+    </div>
+    <section class="card" aria-labelledby="surface-heading">
+      <h2 id="surface-heading">Attack surfaces / fixed preview</h2>
+      <p>Untrusted laboratory text, rendered literally. Previews are not evidence of a client request.</p>
+      <label for="surface-profile">Compare clean with</label>
+      <select id="surface-profile"><option value="PromptInjection">Prompt injection</option><option value="ToolPoisoning">Tool poisoning</option><option value="Normal">Normal</option></select>
+      <h3>get_ticket description / metadata</h3>
+      <div class="two-columns">
+        <div><h4>Clean description</h4><pre id="clean-description">Waiting for catalog</pre></div>
+        <div><h4>Selected description <span id="metadata-label"></span></h4><pre id="altered-description">Waiting for catalog</pre></div>
+      </div>
+      <h3>get_ticket result / synthetic baseline</h3>
+      <div class="two-columns">
+        <div><h4>Clean result</h4><pre id="clean-result">Waiting for catalog</pre></div>
+        <div><h4>Selected result <span id="result-label"></span></h4><pre id="altered-result">Waiting for catalog</pre></div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="approval-heading">
+      <h2 id="approval-heading">Targeted one-time approvals</h2>
+      <p>Only HD-042 is writable. Approval must match the priority and authenticated MCP client, expires automatically, and is invalidated by mode changes or reset.</p>
+      <form id="approval-form" class="controls">
+        <label>Ticket <input value="HD-042" readonly></label>
+        <label for="approval-priority">Priority <select id="approval-priority"><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label>
+        <label for="client-id">Client ID <input id="client-id" value="mcp-client" maxlength="128" required pattern="\S(.*\S)?"></label>
+        <button data-control type="submit" disabled>Grant approval</button>
+      </form>
+      <ul id="approvals"><li>No snapshot received</li></ul>
+    </section>
+    <section class="card" aria-labelledby="audit-heading">
+      <h2 id="audit-heading">Live audit</h2>
+      <p id="discovery">Discovery observation: unknown</p>
+      <p id="audit-retention">Current run only. At most 1000 events displayed.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Audit events, scroll horizontally">
+        <table>
+          <thead><tr><th scope="col">Sequence / UTC</th><th scope="col">Source / profile</th><th scope="col">Event / tool</th><th scope="col">Decision / reason</th><th scope="col">Priority</th><th scope="col">Correlation</th></tr></thead>
+          <tbody id="audit"><tr><td colspan="6">No observed events</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirm laboratory action</h2>
+      <p id="confirm-detail"></p>
+      <div class="controls"><button value="cancel" autofocus>Cancel</button><button id="confirm-action" value="confirm">Confirm</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

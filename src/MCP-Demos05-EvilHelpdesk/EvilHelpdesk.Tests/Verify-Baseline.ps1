@@ -54,7 +54,7 @@ function Test-StartupFailure([hashtable] $Settings, [string[]] $ExpectedDiagnost
     }
 }
 
-foreach ($asset in @('Fixtures\tickets.json', 'wwwroot\index.html')) {
+foreach ($asset in @('Fixtures\tickets.json', 'wwwroot\demo\index.html', 'wwwroot\js\demo.js', 'wwwroot\js\theme.js', 'wwwroot\css\demo.css')) {
     $source = Join-Path $projectDirectory $asset
     $published = Join-Path $publishDirectory $asset
     Assert-True (Test-Path -LiteralPath $published) "Missing published asset: $asset"
@@ -132,7 +132,7 @@ try {
     Assert-True ($bindings.Count -eq 1 -and $bindings[0].Address.ToString() -ceq '127.0.0.1') `
         'The server did not bind exclusively to IPv4 loopback.'
     $page = Invoke-WebRequest "$baseUrl/" -NoProxy -TimeoutSec 5
-    Assert-True ($page.StatusCode -eq 200 -and $page.Content.Contains('application baseline')) 'Missing static page.'
+    Assert-True ($page.StatusCode -eq 200 -and $page.Content.Contains('Laboratory &mdash; simulated data')) 'Missing dashboard.'
     $fixture = Invoke-WebRequest "$baseUrl/Fixtures/tickets.json" -NoProxy -TimeoutSec 5 -SkipHttpErrorCheck
     Assert-True ($fixture.StatusCode -eq 404) 'The internal fixture was served as a static file.'
     $badHost = Invoke-WebRequest "$baseUrl/health" -NoProxy -TimeoutSec 5 -SkipHttpErrorCheck `

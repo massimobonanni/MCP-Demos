@@ -6,11 +6,10 @@ Evil Helpdesk is a single-process laboratory for demonstrating MCP tool
 security with synthetic helpdesk data.
 
 > [!IMPORTANT]
-> The MCP and operator APIs are implemented; the dashboard is not yet
-> implemented. This is a single-operator laboratory, not production
+> The dashboard and MCP/operator APIs are implemented. This is a single-operator laboratory, not production
 > authentication. Do not expose it to untrusted networks.
 
-The baseline validates configuration at startup, serves a placeholder page and a
+The application validates configuration at startup, serves the dashboard at `/demo` and a
 minimal `/health` endpoint, and publishes the synthetic fixture outside `wwwroot`.
 The pinned official `ModelContextProtocol.AspNetCore` 2.4.0 SDK handles Streamable
 HTTP and protocol negotiation. Automated integration tests use its 2.4.0 MCP
@@ -76,7 +75,37 @@ records `ToolListServed` separately from `ToolInvoked`; it records when the
 server prepares the list, not whether the client or model received, read, or
 reasoned about it. A poisoning fixture in that list is correlated with the list
 event; a prompt-injection fixture is correlated with the ticket read. The
-dashboard will need to show the active route when it is implemented.
+dashboard shows the active route, not a client configuration change.
+
+## Dashboard
+
+Open `/demo` and sign in with the operator credential. The persistent
+**Laboratory — simulated data** notice applies to every panel. The page uses
+only local vanilla HTML, CSS and JavaScript with a restrictive CSP; fixture and
+audit values are rendered as text, never HTML. No browser storage retains the
+credential. The `clawpilotTheme=light` or `clawpilotTheme=dark` query parameter
+overrides the operating-system theme.
+
+One non-overlapping asynchronous loop reads state and incremental audit every
+900 ms after completion, backs off on errors (up to 15 seconds), and slows to
+at least 5 seconds in hidden tabs. Controls share that loop. Last-update UTC
+and stale/connection-loss indicators keep old snapshots distinct from live
+state; stale controls are disabled. Failed mutations are never automatically
+retried, including conflicts: review the refreshed state and confirm again.
+State and audit from different runs or event boundaries are not combined.
+
+Profile changes, protection changes, reset, approval grants and revocations
+require a keyboard-accessible confirmation. Reset/profile selection discard
+the current run; export first if needed. Permissive simulation remains
+server-configuration gated. Approvals target `HD-042`, an exact priority, and
+the MCP identity (`mcp-client` for the supplied authentication).
+
+The attack-surface panel compares server-supplied fixed baseline results and
+tool descriptions independently of the live ticket. Observed outcomes come
+only from actual MCP write events, not fixture publication, discovery,
+conversations, or the isolated **Policy test — not a model call**. Bounded
+audit loss and catch-up are explicitly labeled; export retrieves the retained,
+redacted current-run audit. No action is taken from model messages.
 
 ## Operator API and sessions
 

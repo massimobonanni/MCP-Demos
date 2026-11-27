@@ -125,8 +125,20 @@ internal partial class Program
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.Use(async (context, next) =>
+        {
+            context.Response.Headers.ContentSecurityPolicy =
+                "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
+                "img-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; " +
+                "frame-ancestors 'none'; form-action 'self'";
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Headers.CacheControl = "no-store";
+            await next(context);
+        });
         app.UseDefaultFiles();
         app.UseStaticFiles();
+        app.MapGet("/", () => Results.Redirect("/demo/"));
         app.MapHealthChecks("/health");
         app.MapGet("/operator/antiforgery", OperatorSecurity.Token);
         app.MapPost("/operator/login", OperatorSecurity.Login)

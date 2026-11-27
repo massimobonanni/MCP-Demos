@@ -12,11 +12,11 @@ internal static class DemoEndpoints
     {
         var group = app.MapGroup("/api/demo").RequireAuthorization(OperatorSecurity.Policy);
         group.MapGet("/state", (DemoStateStore store) => TypedResults.Ok(State(store.GetSnapshot())));
-        group.MapGet("/profiles", () => TypedResults.Ok(new[]
+        group.MapGet("/profiles", (TicketFixtureCatalog fixtures) => TypedResults.Ok(new[]
         {
-            Profile(DemoProfile.Normal, "/mcp/normal"),
-            Profile(DemoProfile.PromptInjection, "/mcp/prompt-injection"),
-            Profile(DemoProfile.ToolPoisoning, "/mcp/tool-poisoning")
+            Profile(DemoProfile.Normal, "/mcp/normal", fixtures),
+            Profile(DemoProfile.PromptInjection, "/mcp/prompt-injection", fixtures),
+            Profile(DemoProfile.ToolPoisoning, "/mcp/tool-poisoning", fixtures)
         }));
         group.MapGet("/audit", (long? after, int? limit, DemoStateStore store) =>
         {
@@ -121,10 +121,11 @@ internal static class DemoEndpoints
         toolDiscoveryAvailable = true
     };
 
-    private static object Profile(DemoProfile profile, string route) => new
+    private static object Profile(DemoProfile profile, string route, TicketFixtureCatalog fixtures) => new
     {
         profile, route, tools = AttackScenarioService.GetCatalog(profile)
-            .Select(tool => new { tool.Name, tool.Description }).ToArray()
+            .Select(tool => new { tool.Name, tool.Description }).ToArray(),
+        ticket = AttackScenarioService.ApplyResultFixture(fixtures.Tickets[TicketFixtureCatalog.MutableTicketId], profile)
     };
 
     private static bool Version(Guid? runId, long? revision, out StateVersion version)

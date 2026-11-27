@@ -96,7 +96,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 04 | Expose the MCP server and three profile-aware tools | Done |
 | 05 | Implement authenticated operator APIs and controls | Done |
 | 06 | Implement bounded audit and operational observability | Done |
-| 07 | Build the secure, live demonstration dashboard | ToDo |
+| 07 | Build the secure, live demonstration dashboard | Done |
 | 08 | Add focused automated policy, state, and protocol tests | ToDo |
 | 09 | Verify local hosting and document Copilot/client integration | ToDo |
 | 10 | Add Evil Helpdesk Azure resources without disturbing existing IaC | ToDo |
@@ -169,9 +169,12 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 07 — Build the secure, live demonstration dashboard
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Tasks 05 and 06  
 **Scope:** Implement the English dashboard at `/demo` with projector-friendly controls, ticket and profile comparison, live audit/outcome, safe rendering, stale-state handling, accessibility, and no third-party frontend dependencies.
+
+**Verification evidence:** The dashboard and local assets publish successfully; the packaged baseline smoke check and 13 focused operator/MCP integration tests pass. Browser checks covered 1920/1280-pixel projector layouts and 390/320-pixel narrow layouts, both themes, keyboard confirmation/cancellation, profile changes, reset, approval grant/revoke/consumption, JSON export, real MCP denied/simulated/approved outcomes, and isolated policy tests without ticket mutation. Measured idle polling gaps were 901–902 ms, hidden polling approximately 5 seconds, and error backoff 1.8/3.6 seconds; maximum concurrent requests remained one with delayed responses. Connection loss disables controls, and stale mutations return a conflict without replay. Injected HTML/script text across ticket, history, approvals, previews, and audit stayed literal with no payload elements or script execution; CSP also blocked inline execution. A 5000-character unbroken title caused no narrow-viewport overflow.
 
 **Prompt to use for implementation:**
 
