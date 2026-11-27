@@ -19,7 +19,7 @@ internal sealed record PriorityResult(
 
 internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvider)
 {
-    public TicketResult<Ticket> GetTicket(TicketRequestContext context, string ticketId)
+    public TicketResult<Ticket> GetTicket(TicketRequestContext context, string ticketId, CancellationToken cancellationToken = default)
     {
         return Read(context, ticketId, "get_ticket", (state, ticket, correlation) =>
         {
@@ -33,18 +33,20 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
             }
 
             return (state, result);
-        });
+        }, cancellationToken);
     }
 
     // The correlation is passed through the read callback, rather than shared between requests.
     private TicketResult<T> Read<T>(TicketRequestContext context, string ticketId, string toolName,
-        Func<DemoState, Ticket, string, (DemoState State, T Value)> select) where T : class
+        Func<DemoState, Ticket, string, (DemoState State, T Value)> select, CancellationToken cancellationToken) where T : class
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var correlation = Guid.NewGuid().ToString();
         DemoErrorCode? error = null;
         T? value = null;
         var commit = store.TryCommit(context.Version, state =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             error = ValidateAccess(state, context, ticketId);
             if (error is not null)
             {
@@ -59,7 +61,7 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
         return new(value, commit.Error ?? error, correlation);
     }
 
-    public TicketResult<TicketHistory> GetHistory(TicketRequestContext context, string ticketId)
+    public TicketResult<TicketHistory> GetHistory(TicketRequestContext context, string ticketId, CancellationToken cancellationToken = default)
     {
         return Read(context, ticketId, "get_ticket_history", (state, ticket, correlation) =>
         {
@@ -68,16 +70,18 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
             state = store.AppendAudit(state, AuditEventType.TicketRead, EventSource.Mcp, correlation,
                 "get_ticket_history", ticketId);
             return (state, history);
-        });
+        }, cancellationToken);
     }
 
-    public TicketResult<PriorityResult> SetPriority(TicketRequestContext context, string ticketId, string priority)
+    public TicketResult<PriorityResult> SetPriority(TicketRequestContext context, string ticketId, string priority, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var correlation = Guid.NewGuid().ToString();
         DemoErrorCode? error = null;
         PriorityResult? value = null;
         var commit = store.TryCommit(context.Version, state =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var parsed = ParsePriority(priority);
             var auditTicketId = ValidTicketId(ticketId) ? ticketId : null;
             state = store.AppendAudit(state, AuditEventType.WriteAttempted, EventSource.Mcp, correlation,

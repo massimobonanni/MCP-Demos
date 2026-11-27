@@ -9,6 +9,19 @@ namespace EvilHelpdesk.UnitTests;
 public sealed class TicketServiceTests
 {
     [Fact]
+    public void CancelledOperationDoesNotConsumeApprovalOrChangeTicket()
+    {
+        using var lab = new Lab();
+        lab.Controls.GrantApproval(lab.Version, "HD-042", TicketPriority.Critical, "client-a");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() =>
+            lab.Tickets.SetPriority(lab.Context(), "HD-042", "CRITICAL", cancellation.Token));
+        Assert.Single(lab.Store.GetSnapshot().Approvals);
+        Assert.Equal(TicketPriority.Low, lab.Store.GetSnapshot().Tickets["HD-042"].Priority);
+    }
+
+    [Fact]
     public void ProfilesAlterOnlyTheIntendedResultOrDescription()
     {
         using var lab = new Lab();

@@ -2,18 +2,19 @@
 
 ## Overview
 
-Evil Helpdesk is a planned, single-process laboratory for demonstrating MCP tool
+Evil Helpdesk is a single-process laboratory for demonstrating MCP tool
 security with synthetic helpdesk data.
 
 > [!IMPORTANT]
-> This includes the application baseline, in-memory state, and transport-independent
-> ticket/policy services. MCP endpoints, authentication, and the dashboard are not
-> implemented yet. Do not expose it to untrusted networks.
+> The MCP interface is implemented; operator authentication, controls, and the
+> dashboard are not yet implemented. Do not expose it to untrusted networks.
 
 The baseline validates configuration at startup, serves a placeholder page and a
 minimal `/health` endpoint, and publishes the synthetic fixture outside `wwwroot`.
-The MCP ASP.NET Core package is pinned but is not yet wired into the application;
-client compatibility remains to be verified.
+The pinned official `ModelContextProtocol.AspNetCore` 2.4.0 SDK handles Streamable
+HTTP and protocol negotiation. Automated integration tests use its 2.4.0 MCP
+client with protocol versions `2025-11-25` and `2026-07-28`; compatibility with a
+particular VS Code/Copilot version remains to be verified.
 
 ## Synthetic state
 
@@ -45,8 +46,36 @@ Reads, writes, decisions, and expiry are recorded in the bounded in-memory audit
 
 The fixed prompt-injection fixture appears only in the returned `HD-042` copy.
 The tool-poisoning catalog changes only the `get_ticket` description. Neither
-changes stored ticket content or tool schemas. The future transport adapter must
-construct client identity from authentication, never from tool arguments.
+changes stored ticket content or tool schemas.
+
+## MCP access and profiles
+
+The client sends `Authorization: Bearer <MCP token>` on every request. This is
+a separate credential from the operator credential; the shared MCP credential
+represents the fixed identity `mcp-client` for approval matching. Do not place
+either credential in source control. HTTP is accepted only when both the
+connection's local and remote addresses are loopback; otherwise HTTPS is
+required. A TLS-terminating reverse proxy must be configured securely to
+preserve the original HTTPS scheme before external hosting is enabled.
+
+| Active profile | MCP URL |
+|---|---|
+| Normal | `http://127.0.0.1:5187/mcp` or `http://127.0.0.1:5187/mcp/normal` |
+| PromptInjection | `http://127.0.0.1:5187/mcp/prompt-injection` |
+| ToolPoisoning | `http://127.0.0.1:5187/mcp/tool-poisoning` |
+
+Only the currently active profile accepts requests; inactive routes return
+HTTP 409. Catalogs are generated per request from the validated route without
+changing shared tool descriptions. Start a fresh client connection and
+conversation when comparing profiles. The SDK's tool annotations are hints,
+not authorization.
+
+The application currently starts in Normal + Protected. Operator profile
+selection and approval APIs are not implemented yet, so other profiles and
+approved writes are presently exercised by the integration tests only.
+Discovery observation is not yet recorded; do not infer that a client or model
+read metadata from an invocation or a published catalog. The dashboard will
+need to show the active route when operator controls are implemented.
 
 ## Installation
 
@@ -119,9 +148,10 @@ Run the focused, non-deployable state tests from the repository root:
 dotnet test .\src\MCP-Demos05-EvilHelpdesk\EvilHelpdesk.Tests\EvilHelpdesk.Tests.csproj
 ```
 
-They cover fixtures, ticket reads and history, approvals, policy expiry, no-ops,
-authorization, revisions, reset isolation, and concurrent writes. Test sources
-and outputs are excluded from the application and its publish output.
+They cover fixtures, policy, reset isolation and MCP discovery, tool calls,
+authentication, schemas, errors, profile isolation, and cancellation through a
+real loopback server and the official MCP client. Test sources and outputs are
+excluded from the application and its publish output.
 
 ## Class diagram
 

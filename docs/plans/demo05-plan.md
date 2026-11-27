@@ -93,7 +93,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 01 | Establish the single .NET 10 application baseline | Done |
 | 02 | Implement ticket models, fixtures, and synchronized state | Done |
 | 03 | Implement ticket operations, profiles, and authorization policy | Done |
-| 04 | Expose the MCP server and three profile-aware tools | ToDo |
+| 04 | Expose the MCP server and three profile-aware tools | Done |
 | 05 | Implement authenticated operator APIs and controls | ToDo |
 | 06 | Implement bounded audit and operational observability | ToDo |
 | 07 | Build the secure, live demonstration dashboard | ToDo |
@@ -136,7 +136,8 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 04 — Expose the MCP server and three profile-aware tools
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Task 03  
 **Scope:** Add official MCP ASP.NET Core Streamable HTTP hosting, authenticated profile routes, exactly three tool contracts, structured results/domain errors, tool metadata, and request-bound identity/profile resolution. Do not implement MCP protocol internals.
 
