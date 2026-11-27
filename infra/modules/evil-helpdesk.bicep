@@ -89,7 +89,7 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
     }
   }
   tags: union(resourceTags, {
-    'azd-service-name': 'helpdesk'
+    'azd-service-name': 'evil-helpdesk'
   })
 }
 

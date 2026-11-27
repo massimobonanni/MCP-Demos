@@ -415,17 +415,108 @@ Do not modify the existing Bicep files by adding Bicep files for new resources i
 
 Modify the root `azure.yaml` to deploy the new services and ASP.NET site.
 
-Bicep must create resources, parameterize environment and location, use unique names and consistent tags (especially `azd-service-name: helpdesk` on the Web App for service discovery), and produce non-secret outputs such as hostname and dashboard/MCP URLs. Follow AZD conventions for the resource group, environment variables, and settings; `main.parameters.json` connects AZD inputs to Bicep parameters. Do not place secrets in Bicep outputs or the versioned `.azure` directory. Secrets must be secure parameters in input and be configured through a protected channel, or resolved through Key Vault. Do not require broader administrative access than necessary. Network restrictions must preserve the authorized deployment path without making the laboratory public.
+Bicep must create resources, parameterize environment and location, use unique names and consistent tags (especially `azd-service-name: evil-helpdesk` on the Web App for service discovery), and produce non-secret outputs such as hostname and dashboard/MCP URLs. The service key in `azure.yaml` and the Web App discovery tag must match. Follow AZD conventions for the resource group, environment variables, and settings; `main.bicepparam` maps AZD environment values to Bicep parameters. Do not place secrets in Bicep outputs or the versioned `.azure` directory. Secrets must be secure parameters in input and be configured through a protected channel, or resolved through Key Vault. Do not require broader administrative access than necessary. Network restrictions must preserve the authorized deployment path without making the laboratory public.
 
-The artifact must be deployable with the following operational commands, not as a development plan:
+### 11.3 AZD deployment and verification
 
-```bash
+The root `azure.yaml` keeps the existing PizzaOps services and post-provision
+hook and adds `evil-helpdesk` as a C# App Service service. AZD packages the
+`net10.0` project for the Linux App Service's built-in `DOTNETCORE|10.0`
+runtime; fixtures and static assets are included in the publish output. The
+root deployment is shared: `azd up` provisions the Foundry, PizzaOps, and Evil
+Helpdesk resources, then deploys all configured services. Provisioning also
+runs the existing Demo 02 post-provision hook.
+
+Prerequisites are the repository-selected .NET 10 SDK, AZD 1.38.0 or later,
+Azure CLI, an Azure subscription and permissions to create the subscription-
+scoped resource group, its declared resources, and the scoped monitoring role
+assignment. Select a region accepted by `main.bicep` and supported by the
+required services/SKUs. Confirm the subscription, tenant, region, permissions,
+and costs before any cloud-changing command.
+
+The current Bicep does not configure inbound IP restrictions or a private
+endpoint; the App Service hostname is publicly reachable by default. Apply and
+verify approved ingress restrictions before provisioning, and do not expose
+this single-operator laboratory to untrusted networks.
+
+The required AZD values are `AZURE_SUBSCRIPTION_ID` and `AZURE_LOCATION`;
+`azd env new` can set them from its subscription and location options. The
+required `EVIL_HELPDESK_MCP_TOKEN` and
+`EVIL_HELPDESK_OPERATOR_CREDENTIAL` values must be different, nonempty
+secrets. Create/choose their Key Vault secrets through an approved process,
+then use `azd env set-secret` to register Key Vault references in the AZD
+environment. The deploying identity must be able to resolve those references.
+They flow through secure Bicep parameters into the `DemoSecurity__McpToken`
+and `DemoSecurity__OperatorCredential` App Service settings; neither value is
+an output. Never put secret values in source, command history, logs, or
+deployment outputs.
+
+From the repository root, replace each angle-bracket placeholder before
+running these commands:
+
+```powershell
 azd auth login
-azd env new evil-helpdesk-demo
-azd up
+az login # Required by the existing root post-provision hook.
+$environment = "<environment-name>"
+azd env new $environment --subscription "<subscription-id>" --location "<supported-region>"
+azd env set-secret EVIL_HELPDESK_MCP_TOKEN -e $environment
+azd env set-secret EVIL_HELPDESK_OPERATOR_CREDENTIAL -e $environment
+
+# Only after reviewing and approving the shared deployment target and costs.
+azd up -e $environment
 ```
 
-`azd deploy` updates the code after provisioning; `azd provision` manages infrastructure changes. The README must explain prerequisites (.NET 10 SDK, AZD, Azure access and permissions), secure configuration, health verification, effective URLs, and environment removal with `azd down` after confirmation. Do not perform real provisioning during local tests. Azure resource billing must be explicit: no cost may be guaranteed or estimated without subscription and region data.
+The existing post-provision hook uses Azure CLI, so both AZD and Azure CLI
+must be authenticated before provisioning. `azd up` packages, provisions,
+and deploys the whole root project; it is not an Evil Helpdesk-only
+operation. For later changes, `azd deploy evil-helpdesk -e $environment`
+redeploys only its code, whereas `azd provision -e $environment` updates the
+shared infrastructure and runs the post-provision hook. Select and verify the
+intended environment before either operation.
+
+After deployment, the effective URLs come from non-secret outputs rather than
+hard-coded app names. The MCP URL is
+`https://<effective-hostname>/mcp` (profile routes are also available); the
+dashboard is `https://<effective-hostname>/demo`. Verify health without
+credentials:
+
+```powershell
+$hostname = azd env get-value evilHelpdeskEffectiveHostname -e $environment
+(Invoke-WebRequest -Uri "https://$hostname/health").StatusCode
+azd env get-value evilHelpdeskDashboardUrl -e $environment
+azd env get-value evilHelpdeskMcpEndpoint -e $environment
+```
+
+Health should return HTTP 200. Sign in to `/demo` with the operator credential;
+MCP clients must send the separate MCP token in an Authorization bearer
+header. Do not dump all AZD environment values, since they may include
+environment-specific secret references.
+
+The B1 plan is fixed at one instance because the demo's tickets, sessions,
+approvals, and audit are in memory. Do not scale it out. App Service restarts,
+worker replacements, and deployments discard that state; start a fresh run
+after a restart. This is a single-operator laboratory, not production
+authentication or durable storage.
+
+### 11.4 Billing and cleanup
+
+Azure charges are not guaranteed to be zero: the Basic B1 App Service plan
+incurs ongoing charges while allocated, and Application Insights/Log Analytics
+can incur ingestion, retention, and related charges. The root environment
+also includes the existing Foundry and PizzaOps resources, which may have
+their own compute, always-ready, storage, telemetry, and network charges.
+Actual costs depend on region, SKU availability, usage, retention, and the
+subscription's pricing/benefits. Review an estimate for the selected target
+and expected lifetime before provisioning; this documentation does not
+promise a price or free tier.
+
+To remove resources, first verify the environment and subscription and obtain
+explicit confirmation from every owner of the shared environment. Running
+`azd down -e $environment` deletes the entire root AZD environment, including
+Foundry, PizzaOps resources/data, and Evil Helpdesk; it is not a Demo 05-only
+cleanup. Back up anything needed and do not use force options. No
+authentication, provisioning, deployment, or deletion is performed by these
+local checks.
 
 ## 13. Configuration and Technical Quality
 

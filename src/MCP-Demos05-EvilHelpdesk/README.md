@@ -240,6 +240,88 @@ authentication, schemas, errors, profile isolation, and cancellation through a
 real loopback server and the official MCP client. Test sources and outputs are
 excluded from the application and its publish output.
 
+## Azure App Service deployment
+
+The root AZD project adds this .NET 10 app as the `evil-helpdesk` App Service
+service. The root deployment shares infrastructure with Foundry and PizzaOps:
+`azd up` provisions the complete environment, deploys all configured
+services, and runs the existing post-provision hook. `azd provision` also
+updates the shared infrastructure and runs that hook; `azd deploy
+evil-helpdesk` deploys only this app's code.
+
+Prerequisites are the repository-selected .NET 10 SDK, AZD 1.38.0 or later,
+Azure CLI, an Azure subscription, and permission to create the subscription-
+scoped resource group, its resources, and the scoped monitoring role
+assignment. Select a region accepted by `infra\main.bicep` and supported by
+the required SKUs. Confirm the subscription, tenant, region, permissions, and
+costs before provisioning.
+
+The current Bicep does not configure inbound IP restrictions or a private
+endpoint; the App Service hostname is publicly reachable by default. Apply and
+verify the organization's approved ingress restrictions before provisioning.
+Do not expose this single-operator lab to untrusted networks.
+
+`AZURE_SUBSCRIPTION_ID` and `AZURE_LOCATION` are set by `azd env new`.
+`EVIL_HELPDESK_MCP_TOKEN` and `EVIL_HELPDESK_OPERATOR_CREDENTIAL` must be
+different, nonempty secrets. Create or choose their Key Vault secrets through
+an approved process, then register their references with `azd env set-secret`.
+The deployment identity needs permission to resolve the references. Bicep
+passes the values through secure parameters to the
+`DemoSecurity__McpToken` and `DemoSecurity__OperatorCredential` app settings;
+the values are not deployment outputs. Never put them in source, command
+history, logs, or URLs.
+
+From the repository root, replace the placeholders before running:
+
+```powershell
+azd auth login
+az login # Required by the existing root post-provision hook.
+$environment = "<environment-name>"
+azd env new $environment --subscription "<subscription-id>" --location "<supported-region>"
+azd env set-secret EVIL_HELPDESK_MCP_TOKEN -e $environment
+azd env set-secret EVIL_HELPDESK_OPERATOR_CREDENTIAL -e $environment
+
+# Only after reviewing and approving the shared deployment target and costs.
+azd up -e $environment
+```
+
+After deployment, the effective URLs are supplied by non-secret AZD outputs:
+the dashboard is `https://<effective-hostname>/demo` and the MCP endpoint is
+`https://<effective-hostname>/mcp`. Retrieve their actual values and check
+health without printing the full environment:
+
+```powershell
+$hostname = azd env get-value evilHelpdeskEffectiveHostname -e $environment
+(Invoke-WebRequest -Uri "https://$hostname/health").StatusCode
+azd env get-value evilHelpdeskDashboardUrl -e $environment
+azd env get-value evilHelpdeskMcpEndpoint -e $environment
+```
+
+Health should return HTTP 200. Sign in to `/demo` with the operator credential;
+MCP clients use the separate token as an Authorization bearer header. For
+code-only updates run `azd deploy evil-helpdesk -e $environment`; for
+infrastructure updates run `azd provision -e $environment`. Both commands
+operate on the shared root project/environment as described above.
+
+The App Service plan is fixed at one instance while state remains in memory.
+Do not scale out: tickets, approvals, sessions, and audit are process-local.
+App restarts, worker replacement, and redeployments discard that state; start
+a fresh run after a restart. This is a single-operator lab, not production
+authentication or durable storage.
+
+The Basic B1 plan incurs charges while allocated; Application Insights and
+Log Analytics may add ingestion, retention, and related charges. Foundry and
+PizzaOps resources in the shared environment may incur additional compute,
+always-ready, storage, telemetry, and network costs. Actual billing depends
+on region, usage, retention, subscription pricing, and resource lifetime; no
+free deployment or fixed cost is promised. Review an estimate before
+provisioning. `azd down -e $environment` deletes the entire shared AZD
+environment, including Foundry and PizzaOps resources/data, not just Demo 05.
+Verify the environment and subscription, back up needed data, and obtain
+explicit confirmation from all owners before cleanup. Do not use force
+options. See the [root infrastructure guide](../../infra/README.md) for the
+shared resource details.
+
 ## Copilot MCP configuration
 
 The MCP bearer token is `DemoSecurity:McpToken` (environment variable

@@ -2,11 +2,12 @@
 
 This folder contains the Bicep infrastructure used by Azure Developer CLI
 (AZD), configured through `azure.yaml` (`infra.path: ./infra`, module `main`).
-The subscription-scoped entry point provisions Demo 02 and PizzaOps resources
-into the environment's resource group; it does not deploy or start either
-.NET application. The root [azure.yaml](../azure.yaml) separately defines
-exactly two deployable services: `pizzaops-functions` (`function`) and
-`pizzaops-dashboard` (`appservice`). DemoAdmin and storage are not services.
+The subscription-scoped entry point provisions Demo 02, PizzaOps, and Evil
+Helpdesk resources into the environment's resource group; it does not start
+the .NET applications. The root [azure.yaml](../azure.yaml) separately
+defines three deployable services: `pizzaops-functions` (`function`),
+`pizzaops-dashboard` (`appservice`), and `evil-helpdesk` (`appservice`).
+DemoAdmin and storage are not services.
 
 ## Chat with tools (Demo 02)
 
@@ -147,8 +148,13 @@ in the existing AZD resource group. It adds a Linux Basic B1 App Service plan
 with one worker, a built-in .NET 10 Web App, Application Insights, and a
 30-day Log Analytics workspace linked to Application Insights. The Web App is
 HTTPS-only, requires TLS 1.2, uses `/health` as its App Service health check,
-and is tagged `azd-service-name: helpdesk`. Its system-assigned identity sends
+and is tagged `azd-service-name: evil-helpdesk`, matching its AZD service key.
+Its system-assigned identity sends
 telemetry to Application Insights using Microsoft Entra authentication.
+The current module does not configure inbound IP restrictions or a private
+endpoint, so the App Service hostname is publicly reachable by default.
+Apply and verify approved ingress restrictions before provisioning; this
+single-operator lab must not be exposed to untrusted networks.
 
 Set the `EVIL_HELPDESK_MCP_TOKEN` and
 `EVIL_HELPDESK_OPERATOR_CREDENTIAL` AZD environment values as secrets before
@@ -157,16 +163,18 @@ provisioning. They are passed through secure Bicep parameters into the
 do not place their values in source or deployment outputs. The root template
 exposes only the effective hostname, dashboard URL, and MCP endpoint as
 `evilHelpdeskEffectiveHostname`, `evilHelpdeskDashboardUrl`, and
-`evilHelpdeskMcpEndpoint`.
+`evilHelpdeskMcpEndpoint`. Use `azd env set-secret` to register references to
+the corresponding Key Vault secrets; the deployment identity must be able to
+resolve those references. Do not print or copy the secret values into the
+AZD environment or command history.
 
-Use explicit named environments such as `mcp-demos-dev` or `mcp-demos-demo`,
-but note that the name does not select different compute settings. B1 plan
-charges and the Flex always-ready baseline accrue even without tool calls.
-Flex execution, storage, telemetry ingestion/retention, and any network
-charges are additional; Demo 02 model usage is separate. Obtain an estimate
-for the selected region, expected usage, and resource lifetime, and approve
-the costs before provisioning. Changing cost-bearing settings requires a
-reviewed Bicep change, not an unused AZD value.
+Use explicit named environments; the name does not select different compute
+settings. B1 plan charges and the Flex always-ready baseline accrue even
+without tool calls. Flex execution, storage, telemetry ingestion/retention,
+and any network charges are additional; Demo 02 model usage is separate.
+Obtain an estimate for the selected region, expected usage, and resource
+lifetime, and approve the costs before provisioning. Changing cost-bearing
+settings requires a reviewed Bicep change, not an unused AZD value.
 
 ## Prerequisites and parameters
 
@@ -204,10 +212,11 @@ reviewed Bicep change, not an unused AZD value.
   `switzerlandwest`, `uaenorth`, `uksouth`, `westeurope`, `westus`, `westus3`.
 
 The environment name is the one provided to `azd env new`; AZD passes it as
-`AZURE_ENV_NAME`. The `main.bicepparam` file reads the existing three required
-variables and the optional operator settings with
-`readEnvironmentVariable`. The Foundry module sets model deployment capacity
-to `50`; the model version is not pinned and is left to the provider.
+`AZURE_ENV_NAME`. The `main.bicepparam` file reads the three required
+environment values, optional PizzaOps operator settings, and the two required
+Evil Helpdesk secret references with `readEnvironmentVariable`. The Foundry
+module sets model deployment capacity to `50`; the model version is not
+pinned and is left to the provider.
 
 ## Create the environment and provision
 
@@ -452,10 +461,11 @@ azd down -e demo02-dev
 ```
 
 **Shared-resource destruction:** root `azd down` deletes the shared environment,
-including Demo 02 Foundry resources and PizzaOps storage/data, plans, apps and
-telemetry. It is not a PizzaOps reset or routine recovery step. Obtain explicit
-approval from both demos' owners, confirm the environment/subscription and
-resource inventory, and back up needed data first. Never run cleanup
-automatically after a failed deployment. Prefer the explicit kitchen reset for
-rehearsal; if only PizzaOps must be removed, plan a separately reviewed,
-resource-scoped removal rather than deleting the shared group.
+including Demo 02 Foundry resources, PizzaOps storage/data, plans, apps and
+telemetry, and the Evil Helpdesk app and monitoring resources. It is not a
+single-demo reset or routine recovery step. Obtain explicit approval from all
+owners, confirm the environment/subscription and resource inventory, and back
+up needed data first. Never run cleanup automatically after a failed
+deployment. Prefer app-specific reset controls for rehearsal; if only one
+demo must be removed, plan a separately reviewed, resource-scoped removal
+rather than deleting the shared group.

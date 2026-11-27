@@ -19,6 +19,10 @@ services:
     project: ./src/MCP-Demos04-PizzaOps/src/PizzaOps.Dashboard
     language: csharp
     host: appservice
+  evil-helpdesk:
+    project: ./src/MCP-Demos05-EvilHelpdesk/EvilHelpdesk.Server
+    language: csharp
+    host: appservice
 
 hooks:
   postprovision:

@@ -100,7 +100,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 08 | Add focused automated policy, state, and protocol tests | Done |
 | 09 | Verify local hosting and document Copilot/client integration | Done |
 | 10 | Add Evil Helpdesk Azure resources without disturbing existing IaC | ToDo |
-| 11 | Integrate AZD deployment metadata and operational documentation | ToDo |
+| 11 | Integrate AZD deployment metadata and operational documentation | Done |
 | 12 | Run end-to-end acceptance checks and prepare the demo runbook | ToDo |
 
 ### Task 01 — Establish the single .NET 10 application baseline
@@ -216,7 +216,8 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 11 — Integrate AZD deployment metadata and operational documentation
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Tasks 09 and 10  
 **Scope:** Add one AZD service for the ASP.NET app, ensure packaging/publish output works, preserve existing services/hooks, and document authorized deployment, security, costs, and teardown without running it.
 
