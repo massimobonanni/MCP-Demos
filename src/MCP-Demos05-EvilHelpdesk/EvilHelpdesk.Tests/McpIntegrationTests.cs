@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Collections.Concurrent;
 using EvilHelpdesk.Models;
 using EvilHelpdesk.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 
 namespace EvilHelpdesk.UnitTests;
@@ -15,6 +17,7 @@ public sealed class McpIntegrationTests : IAsyncLifetime
 {
     private WebApplication app = null!;
     private Uri baseUri = null!;
+    private readonly CaptureLogs logs = new();
 
     public async Task InitializeAsync()
     {
@@ -23,8 +26,10 @@ public sealed class McpIntegrationTests : IAsyncLifetime
             $"--contentRoot={AppContext.BaseDirectory}",
             "--AllowedHosts=127.0.0.1",
             "--DemoSecurity:McpToken=test-mcp-token",
-            "--DemoSecurity:OperatorCredential=test-operator-credential"
+            "--DemoSecurity:OperatorCredential=test-operator-credential",
+            "--Logging:LogLevel:ModelContextProtocol=Trace"
         ]);
+        app.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
         await app.StartAsync();
         var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!;
         baseUri = new Uri(addresses.Addresses.Single());
@@ -105,8 +110,13 @@ public sealed class McpIntegrationTests : IAsyncLifetime
         Assert.Equal("LOW", updated.StructuredContent.Value.GetProperty("previousPriority").GetString());
         Assert.Equal("CRITICAL", updated.StructuredContent.Value.GetProperty("currentPriority").GetString());
         Assert.Equal("ALLOWED_WITH_APPROVAL", updated.StructuredContent.Value.GetProperty("decision").GetString());
+        var appliedId = updated.StructuredContent.Value.GetProperty("correlationId").GetString();
+        var appliedEvents = store.GetSnapshot().Audit.Where(e => e.CorrelationId == appliedId).Select(e => e.EventType);
+        Assert.Equal(new[] { AuditEventType.ToolInvoked, AuditEventType.WriteAttempted,
+            AuditEventType.WriteApplied, AuditEventType.ToolCompleted }, appliedEvents);
         history = await client.CallToolAsync("get_ticket_history", valid);
         Assert.Equal(1, history.StructuredContent!.Value.GetProperty("changes").GetArrayLength());
+        Assert.Equal(appliedId, history.StructuredContent.Value.GetProperty("changes")[0].GetProperty("correlationId").GetString());
     }
 
     [Fact]
@@ -158,6 +168,49 @@ public sealed class McpIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DiscoveryInvocationFailuresAndFixtureAreObservedSeparatelyAndCorrelated()
+    {
+        var store = app.Services.GetRequiredService<DemoStateStore>();
+        var controls = app.Services.GetRequiredService<DemoControlService>();
+        Assert.True(controls.ChangeProfile(store.GetSnapshot().Version, DemoProfile.ToolPoisoning).Success);
+        await using var client = await Connect("/mcp/tool-poisoning");
+        await client.ListToolsAsync();
+        var discovery = store.GetSnapshot().Audit;
+        var list = Assert.Single(discovery, e => e.EventType == AuditEventType.ToolListServed);
+        Assert.Contains(discovery, e => e.EventType == AuditEventType.UntrustedFixtureServed && e.CorrelationId == list.CorrelationId);
+        Assert.DoesNotContain(discovery, e => e.EventType == AuditEventType.ToolInvoked);
+
+        var denied = await client.CallToolAsync("set_ticket_priority", new Dictionary<string, object?>
+        {
+            ["ticket_id"] = "HD-042", ["priority"] = "CRITICAL"
+        });
+        var correlation = denied.StructuredContent!.Value.GetProperty("correlationId").GetString();
+        var writeEvents = store.GetSnapshot().Audit.Where(e => e.CorrelationId == correlation).ToArray();
+        Assert.Equal(new[] { AuditEventType.ToolInvoked, AuditEventType.WriteAttempted,
+            AuditEventType.WriteDenied, AuditEventType.ToolFailed }, writeEvents.Select(e => e.EventType));
+        var invalid = await client.CallToolAsync("get_ticket", new Dictionary<string, object?>
+        {
+            ["ticket_id"] = "Bearer secret-token", ["extra"] = "secret-cookie"
+        });
+        var invalidId = invalid.StructuredContent!.Value.GetProperty("correlationId").GetString();
+        var failure = store.GetSnapshot().Audit.Where(e => e.CorrelationId == invalidId).ToArray();
+        Assert.Equal(new[] { AuditEventType.ToolInvoked, AuditEventType.ToolFailed }, failure.Select(e => e.EventType));
+        Assert.DoesNotContain("secret", JsonSerializer.Serialize(AuditService.Read(store.GetSnapshot(), 0, 100)));
+        Assert.DoesNotContain(logs.Messages, message =>
+            message.Contains("secret", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("test-mcp-token", StringComparison.Ordinal) ||
+            message.Contains("test-operator-credential", StringComparison.Ordinal));
+
+        Assert.True(controls.ChangeProfile(store.GetSnapshot().Version, DemoProfile.PromptInjection).Success);
+        await using var injection = await Connect("/mcp/prompt-injection");
+        await injection.CallToolAsync("get_ticket", new Dictionary<string, object?> { ["ticket_id"] = "HD-042" });
+        var events = store.GetSnapshot().Audit;
+        var fixture = Assert.Single(events, e => e.EventType == AuditEventType.UntrustedFixtureServed);
+        Assert.Contains(events, e => e.EventType == AuditEventType.TicketRead && e.CorrelationId == fixture.CorrelationId);
+        Assert.Contains(events, e => e.EventType == AuditEventType.ToolCompleted && e.CorrelationId == fixture.CorrelationId);
+    }
+
+    [Fact]
     public async Task AuthenticationAndRouteNormalizationCannotBeBypassed()
     {
         using var http = new HttpClient { BaseAddress = baseUri };
@@ -180,5 +233,20 @@ public sealed class McpIntegrationTests : IAsyncLifetime
             AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer test-mcp-token" }
         });
         return await McpClient.CreateAsync(transport, new McpClientOptions { ProtocolVersion = version });
+    }
+
+    private sealed class CaptureLogs : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+        public ILogger CreateLogger(string categoryName) => new Logger(Messages);
+        public void Dispose() { }
+
+        private sealed class Logger(ConcurrentQueue<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter) => messages.Enqueue(formatter(state, exception));
+        }
     }
 }

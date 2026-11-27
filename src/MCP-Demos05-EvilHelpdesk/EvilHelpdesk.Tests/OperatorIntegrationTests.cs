@@ -195,6 +195,10 @@ public sealed class OperatorIntegrationTests : IAsyncLifetime
         Assert.Equal(TicketPriority.Low, snapshot.Tickets["HD-042"].Priority);
         Assert.Contains(approvalId, snapshot.Approvals.Keys);
         Assert.Empty(snapshot.History["HD-042"]);
+        var testCorrelation = allowedJson.RootElement.GetProperty("correlationId").GetString();
+        var verification = Assert.Single(snapshot.Audit, item => item.CorrelationId == testCorrelation);
+        Assert.Equal(AuditEventType.PolicyVerification, verification.EventType);
+        Assert.Equal(EventSource.Operator, verification.Source);
         using var revoke = await client.DeleteAsync($"/api/demo/approvals/{approvalId}?expectedRunId={snapshot.RunId}&expectedRevision={snapshot.Revision}");
         Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
         current = await State();

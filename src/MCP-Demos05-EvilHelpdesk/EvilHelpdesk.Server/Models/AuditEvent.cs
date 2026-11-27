@@ -57,7 +57,9 @@ internal enum DemoErrorCode
     [JsonStringEnumMemberName("CONFLICT")]
     Conflict,
     [JsonStringEnumMemberName("UNAUTHORIZED")]
-    Unauthorized
+    Unauthorized,
+    [JsonStringEnumMemberName("INTERNAL_ERROR")]
+    InternalError
 }
 
 internal sealed record AuditEvent(

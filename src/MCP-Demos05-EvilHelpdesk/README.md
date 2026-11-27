@@ -71,10 +71,12 @@ changing shared tool descriptions. Start a fresh client connection and
 conversation when comparing profiles. The SDK's tool annotations are hints,
 not authorization.
 
-The application starts in Normal + Protected. Discovery observation is not yet
-recorded; do not infer that a client or model
-read metadata from an invocation or a published catalog. The dashboard will
-need to show the active route when operator controls are implemented.
+The application starts in Normal + Protected. The SDK's list-tools handler
+records `ToolListServed` separately from `ToolInvoked`; it records when the
+server prepares the list, not whether the client or model received, read, or
+reasoned about it. A poisoning fixture in that list is correlated with the list
+event; a prompt-injection fixture is correlated with the ticket read. The
+dashboard will need to show the active route when it is implemented.
 
 ## Operator API and sessions
 
@@ -111,7 +113,21 @@ isolated state copy. Its response is labeled **Policy test — not a model call*
 it records a policy-verification event but neither changes the observed ticket
 nor consumes a live approval. `GET /api/demo/audit` offers bounded incremental
 reads and indicates removed events; `/api/demo/audit/export` exposes only the
-allowlisted audit fields, never credentials, cookies, or client identifiers.
+allowlisted audit fields, never credentials, cookies, client identifiers, tool
+arguments, or conversations. `Demo:AuditCapacity` controls the in-memory
+retention (default 1000). Events have UTC timestamps and a process-monotonic
+sequence. `eventsRemoved` indicates that a requested cursor predates evicted
+events in the current run; `hasMore` indicates another page. Reset and profile
+selection start a new run and clear the displayed events while preserving the
+sequence. Events from an old request that finishes after a reset are not mixed
+into the new run. `toolDiscoveryAvailable` reports whether discovery is
+instrumented; it is true for the current SDK handler.
+
+Protocol and HTTP request-body logging are disabled, as is hosting request-line
+logging, to avoid recording credentials or client content. Do not enable
+request/response body capture or sensitive-header collection in external
+telemetry or reverse proxies. The audit is process-local and is not durable;
+external telemetry may have a separate retention period.
 All operator responses are no-store, and cross-origin requests are rejected.
 Examples of every route are in `EvilHelpdesk.Server\EvilHelpdesk.http`; fill
 in temporary tokens and preconditions outside version control.

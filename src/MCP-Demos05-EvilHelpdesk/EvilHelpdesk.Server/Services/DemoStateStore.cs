@@ -16,7 +16,7 @@ internal sealed class DemoStateStore : IDisposable
     private readonly Lock gate = new();
     private readonly TicketFixtureCatalog fixtures;
     private readonly TimeProvider timeProvider;
-    private readonly int auditCapacity;
+    private readonly AuditService audit;
     private readonly ITimer expiryTimer;
     private bool disposed;
     private DemoState state;
@@ -37,7 +37,7 @@ internal sealed class DemoStateStore : IDisposable
         ArgumentNullException.ThrowIfNull(timeProvider);
         this.fixtures = fixtures;
         this.timeProvider = timeProvider;
-        auditCapacity = options.Value.AuditCapacity;
+        audit = new AuditService(options.Value.AuditCapacity, timeProvider);
         state = snapshot ?? CreateBaseline(1);
         expiryTimer = timeProvider.CreateTimer(_ => Expire(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         ScheduleExpiry();
@@ -94,12 +94,9 @@ internal sealed class DemoStateStore : IDisposable
                 return new(state, error);
             }
 
-            var sequence = checked((state.Audit.IsEmpty ? 0 : state.Audit[^1].Sequence) + 1);
+            var sequence = checked(AuditService.LastSequence(state) + 1);
             var baseline = CreateBaseline(checked(state.Revision + 1));
-            var resetEvent = new AuditEvent(
-                sequence, baseline.RunId, timeProvider.GetUtcNow(), Guid.NewGuid().ToString(),
-                EventSource.Operator, AuditEventType.RunReset, baseline.Profile, baseline.ProtectionMode);
-            state = baseline with { Audit = [resetEvent] };
+            state = audit.Append(baseline, AuditEventType.RunReset, EventSource.Operator, Guid.NewGuid().ToString(), sequence: sequence);
             ScheduleExpiry();
             return new(state);
         }
@@ -121,11 +118,9 @@ internal sealed class DemoStateStore : IDisposable
                 return new(state, DemoErrorCode.InvalidArgument);
             }
 
-            var sequence = checked((state.Audit.IsEmpty ? 0 : state.Audit[^1].Sequence) + 1);
+            var sequence = checked(AuditService.LastSequence(state) + 1);
             var baseline = CreateBaseline(checked(state.Revision + 1)) with { Profile = profile };
-            state = baseline with { Audit = [new AuditEvent(
-                sequence, baseline.RunId, timeProvider.GetUtcNow(), Guid.NewGuid().ToString(),
-                EventSource.Operator, AuditEventType.ProfileChanged, profile, ProtectionMode.Protected)] };
+            state = audit.Append(baseline, AuditEventType.ProfileChanged, EventSource.Operator, Guid.NewGuid().ToString(), sequence: sequence);
             ScheduleExpiry();
             return new(state);
         }
@@ -136,14 +131,51 @@ internal sealed class DemoStateStore : IDisposable
         DemoDecision? decision = null, DemoErrorCode? reason = null,
         TicketPriority? previous = null, TicketPriority? currentPriority = null)
     {
-        var sequence = checked((current.Audit.IsEmpty ? 0 : current.Audit[^1].Sequence) + 1);
-        var entry = new AuditEvent(sequence, current.RunId, timeProvider.GetUtcNow(), correlationId, source,
-            type, current.Profile, current.ProtectionMode, toolName, ticketId, requested, decision, reason,
-            previous, currentPriority);
-        var audit = current.Audit.Add(entry);
-        var removed = Math.Max(0, audit.Length - auditCapacity);
-        return current with { Audit = removed > 0 ? audit.RemoveRange(0, removed) : audit,
-            AuditDropped = checked(current.AuditDropped + removed) };
+        return audit.Append(current, type, source, correlationId, toolName, ticketId, requested,
+            decision, reason, previous, currentPriority);
+    }
+
+    // Audit-only observations do not invalidate operator or tool state preconditions.
+    public bool ObserveDiscovery(TicketRequestContext context)
+    {
+        lock (gate)
+        {
+            ExpireLocked();
+            if (state.RunId != context.Version.RunId || state.Profile != context.Profile)
+            {
+                return false;
+            }
+            var correlation = Guid.NewGuid().ToString();
+            state = AppendAudit(state, AuditEventType.ToolListServed, EventSource.Mcp, correlation);
+            if (context.Profile == DemoProfile.ToolPoisoning)
+            {
+                state = AppendAudit(state, AuditEventType.UntrustedFixtureServed, EventSource.Mcp, correlation, "get_ticket");
+            }
+            return true;
+        }
+    }
+
+    public void ObserveRejectedCall(TicketRequestContext context, string? toolName, string correlation,
+        DemoErrorCode error, bool writeAttempt = false)
+    {
+        lock (gate)
+        {
+            ExpireLocked();
+            // A completed reset must never mix an old request into the new run.
+            if (state.RunId != context.Version.RunId)
+            {
+                return;
+            }
+            correlation = Guid.TryParse(correlation, out var id) ? id.ToString() : Guid.NewGuid().ToString();
+            state = AppendAudit(state, AuditEventType.ToolInvoked, EventSource.Mcp, correlation, toolName);
+            if (writeAttempt)
+            {
+                state = AppendAudit(state, AuditEventType.WriteAttempted, EventSource.Mcp, correlation, toolName);
+                state = AppendAudit(state, AuditEventType.WriteDenied, EventSource.Mcp, correlation, toolName,
+                    decision: DemoDecision.Denied, reason: error);
+            }
+            state = AppendAudit(state, AuditEventType.ToolFailed, EventSource.Mcp, correlation, toolName, reason: error);
+        }
     }
 
     private void Expire()

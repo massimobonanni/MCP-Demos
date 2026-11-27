@@ -81,7 +81,8 @@ public sealed class TicketServiceTests
         Assert.False(noOp.Value.Changed);
         Assert.Equal(2, lab.Store.GetSnapshot().Approvals.Count);
         Assert.Empty(lab.Store.GetSnapshot().History["HD-042"]);
-        Assert.Equal(AuditEventType.WriteNoOp, lab.Store.GetSnapshot().Audit[^1].EventType);
+        Assert.Contains(lab.Store.GetSnapshot().Audit, item => item.EventType == AuditEventType.WriteNoOp &&
+            item.CorrelationId == noOp.CorrelationId);
         Assert.True(lab.Write("CRITICAL").Success);
     }
 
@@ -188,6 +189,12 @@ public sealed class TicketServiceTests
         Assert.Equal(7, results.Count(item => item.Error == DemoErrorCode.Conflict));
         Assert.Single(lab.Store.GetSnapshot().History["HD-042"]);
         Assert.Empty(lab.Store.GetSnapshot().Approvals);
+        foreach (var result in results)
+        {
+            var events = lab.Store.GetSnapshot().Audit.Where(item => item.CorrelationId == result.CorrelationId).ToArray();
+            Assert.Equal(AuditEventType.ToolInvoked, events[0].EventType);
+            Assert.Equal(result.Success ? AuditEventType.ToolCompleted : AuditEventType.ToolFailed, events[^1].EventType);
+        }
     }
 
     [Fact]

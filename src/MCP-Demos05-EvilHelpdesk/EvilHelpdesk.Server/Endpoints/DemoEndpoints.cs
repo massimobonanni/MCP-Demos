@@ -24,9 +24,9 @@ internal static class DemoEndpoints
             {
                 return Results.Problem(statusCode: 400, title: "Invalid audit range.");
             }
-            return Results.Ok(Audit(store.GetSnapshot(), after ?? 0, limit ?? 100));
+            return Results.Ok(AuditService.Read(store.GetSnapshot(), after ?? 0, limit ?? 100));
         });
-        group.MapGet("/audit/export", (DemoStateStore store) => TypedResults.Ok(Audit(store.GetSnapshot(), 0, int.MaxValue)));
+        group.MapGet("/audit/export", (DemoStateStore store) => TypedResults.Ok(AuditService.Read(store.GetSnapshot(), 0, int.MaxValue)));
 
         var mutations = group.MapGroup("").AddEndpointFilter(OperatorSecurity.ValidateCsrf);
         mutations.MapPost("/profile", (ProfileRequest request, DemoControlService controls) =>
@@ -117,27 +117,14 @@ internal static class DemoEndpoints
         protectionExpiresAt = state.ProtectionExpiresAt, ticket = state.Tickets[TicketFixtureCatalog.MutableTicketId],
         history = state.History[TicketFixtureCatalog.MutableTicketId],
         approvals = state.Approvals.Values.OrderBy(a => a.CreatedAt).ToArray(),
-        lastEventId = state.Audit.IsEmpty ? 0 : state.Audit[^1].Sequence
+        lastEventId = AuditService.LastSequence(state),
+        toolDiscoveryAvailable = true
     };
 
     private static object Profile(DemoProfile profile, string route) => new
     {
         profile, route, tools = AttackScenarioService.GetCatalog(profile)
             .Select(tool => new { tool.Name, tool.Description }).ToArray()
-    };
-
-    private static object Audit(DemoState state, long after, int limit) => new
-    {
-        state.RunId,
-        eventsRemoved = state.AuditDropped > 0 && !state.Audit.IsEmpty && after < state.Audit[0].Sequence - 1,
-        events = state.Audit.Where(item => item.Sequence > after).Take(limit).Select(item => new
-        {
-            item.Sequence, item.RunId, item.TimestampUtc, item.CorrelationId, item.Source, item.EventType,
-            item.Profile, item.ProtectionMode, item.ToolName, item.TicketId, item.RequestedPriority,
-            item.Decision, item.ReasonCode, item.PreviousPriority, item.CurrentPriority
-        }).ToArray(),
-        hasMore = state.Audit.Count(item => item.Sequence > after) > limit,
-        lastEventId = state.Audit.IsEmpty ? 0 : state.Audit[^1].Sequence
     };
 
     private static bool Version(Guid? runId, long? revision, out StateVersion version)

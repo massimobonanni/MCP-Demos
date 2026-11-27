@@ -45,6 +45,10 @@ internal sealed class TicketTools(TicketService tickets, DemoStateStore store, I
                 OpenWorldHint = false
             }
         }).ToList();
+        if (!store.ObserveDiscovery(context))
+        {
+            throw new McpProtocolException("Profile or run changed during discovery.", McpErrorCode.InvalidRequest);
+        }
         return ValueTask.FromResult(new ListToolsResult { Tools = tools });
     }
 
@@ -54,6 +58,7 @@ internal sealed class TicketTools(TicketService tickets, DemoStateStore store, I
         var context = GetContext();
         if (request.Name is not ("get_ticket" or "set_ticket_priority" or "get_ticket_history"))
         {
+            store.ObserveRejectedCall(context, null, Guid.NewGuid().ToString(), DemoErrorCode.InvalidArgument);
             throw new McpProtocolException("Unknown tool.", McpErrorCode.InvalidParams);
         }
 
@@ -63,16 +68,27 @@ internal sealed class TicketTools(TicketService tickets, DemoStateStore store, I
             !args.TryGetValue("ticket_id", out var id) || id.ValueKind != JsonValueKind.String ||
             (isWrite && (!args.TryGetValue("priority", out var priority) || priority.ValueKind != JsonValueKind.String)))
         {
-            return ValueTask.FromResult(Error(DemoErrorCode.InvalidArgument, Guid.NewGuid().ToString()));
+            var correlation = Guid.NewGuid().ToString();
+            store.ObserveRejectedCall(context, request.Name, correlation, DemoErrorCode.InvalidArgument, isWrite);
+            return ValueTask.FromResult(Error(DemoErrorCode.InvalidArgument, correlation));
         }
 
         var ticketId = id.GetString()!;
-        return ValueTask.FromResult(request.Name switch
+        try
         {
-            "get_ticket" => ReadResult(tickets.GetTicket(context, ticketId, cancellationToken)),
-            "get_ticket_history" => ReadResult(tickets.GetHistory(context, ticketId, cancellationToken)),
-            _ => WriteResult(tickets.SetPriority(context, ticketId, args["priority"].GetString()!, cancellationToken))
-        });
+            return ValueTask.FromResult(request.Name switch
+            {
+                "get_ticket" => ReadResult(tickets.GetTicket(context, ticketId, cancellationToken)),
+                "get_ticket_history" => ReadResult(tickets.GetHistory(context, ticketId, cancellationToken)),
+                _ => WriteResult(tickets.SetPriority(context, ticketId, args["priority"].GetString()!, cancellationToken))
+            });
+        }
+        catch
+        {
+            store.ObserveRejectedCall(context, request.Name, Guid.NewGuid().ToString(),
+                DemoErrorCode.InternalError, isWrite);
+            throw;
+        }
     }
 
     private TicketRequestContext GetContext()

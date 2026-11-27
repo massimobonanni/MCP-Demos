@@ -14,6 +14,10 @@ internal partial class Program
     internal static WebApplication CreateApp(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        // Protocol diagnostics can include client payloads; the audit records only allowlisted facts.
+        builder.Logging.AddFilter("ModelContextProtocol", LogLevel.None);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.HttpLogging", LogLevel.None);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
 
         var allowedHosts = builder.Configuration["AllowedHosts"]?.Split(
             ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];

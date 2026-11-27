@@ -47,6 +47,7 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
         var commit = store.TryCommit(context.Version, state =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            state = store.AppendAudit(state, AuditEventType.ToolInvoked, EventSource.Mcp, correlation, toolName);
             error = ValidateAccess(state, context, ticketId);
             if (error is not null)
             {
@@ -56,8 +57,13 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
 
             var selected = select(state, state.Tickets[ticketId], correlation);
             value = selected.Value;
-            return selected.State;
+            return store.AppendAudit(selected.State, AuditEventType.ToolCompleted, EventSource.Mcp, correlation,
+                toolName, ticketId);
         });
+        if (commit.Error is { } commitError)
+        {
+            store.ObserveRejectedCall(context, toolName, correlation, commitError);
+        }
         return new(value, commit.Error ?? error, correlation);
     }
 
@@ -84,6 +90,7 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
             cancellationToken.ThrowIfCancellationRequested();
             var parsed = ParsePriority(priority);
             var auditTicketId = ValidTicketId(ticketId) ? ticketId : null;
+            state = store.AppendAudit(state, AuditEventType.ToolInvoked, EventSource.Mcp, correlation, "set_ticket_priority");
             state = store.AppendAudit(state, AuditEventType.WriteAttempted, EventSource.Mcp, correlation,
                 "set_ticket_priority", auditTicketId, parsed);
             error = ValidateAccess(state, context, ticketId);
@@ -129,9 +136,11 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
                 {
                     value = new(ticketId, ticket?.Priority, ticket?.Priority, false, ticket?.Revision, DemoDecision.Denied);
                 }
-                return store.AppendAudit(state, AuditEventType.WriteDenied, EventSource.Mcp, correlation,
+                state = store.AppendAudit(state, AuditEventType.WriteDenied, EventSource.Mcp, correlation,
                     "set_ticket_priority", auditTicketId, parsed, DemoDecision.Denied, error,
                     value?.PreviousPriority, value?.CurrentPriority);
+                return store.AppendAudit(state, AuditEventType.ToolFailed, EventSource.Mcp, correlation,
+                    "set_ticket_priority", auditTicketId, parsed, DemoDecision.Denied, error);
             }
 
             var existing = ticket!;
@@ -139,8 +148,10 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
             if (existing.Priority == target)
             {
                 value = new(ticketId, existing.Priority, existing.Priority, false, existing.Revision, DemoDecision.NoOp);
-                return store.AppendAudit(state, AuditEventType.WriteNoOp, EventSource.Mcp, correlation,
+                state = store.AppendAudit(state, AuditEventType.WriteNoOp, EventSource.Mcp, correlation,
                     "set_ticket_priority", ticketId, target, DemoDecision.NoOp, previous: existing.Priority, currentPriority: existing.Priority);
+                return store.AppendAudit(state, AuditEventType.ToolCompleted, EventSource.Mcp, correlation,
+                    "set_ticket_priority", ticketId, target, DemoDecision.NoOp);
             }
 
             var now = timeProvider.GetUtcNow();
@@ -158,9 +169,15 @@ internal sealed class TicketService(DemoStateStore store, TimeProvider timeProvi
                 Approvals = approval is null ? state.Approvals : state.Approvals.Remove(approval.Id)
             };
             value = new(ticketId, existing.Priority, target, true, updated.Revision, decision);
-            return store.AppendAudit(state, AuditEventType.WriteApplied, EventSource.Mcp, correlation,
+            state = store.AppendAudit(state, AuditEventType.WriteApplied, EventSource.Mcp, correlation,
                 "set_ticket_priority", ticketId, target, decision, previous: existing.Priority, currentPriority: target);
+            return store.AppendAudit(state, AuditEventType.ToolCompleted, EventSource.Mcp, correlation,
+                "set_ticket_priority", ticketId, target, decision);
         });
+        if (commit.Error is { } commitError)
+        {
+            store.ObserveRejectedCall(context, "set_ticket_priority", correlation, commitError, writeAttempt: true);
+        }
         return new(value, commit.Error ?? error, correlation);
     }
 

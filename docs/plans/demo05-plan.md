@@ -95,7 +95,7 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 | 03 | Implement ticket operations, profiles, and authorization policy | Done |
 | 04 | Expose the MCP server and three profile-aware tools | Done |
 | 05 | Implement authenticated operator APIs and controls | Done |
-| 06 | Implement bounded audit and operational observability | ToDo |
+| 06 | Implement bounded audit and operational observability | Done |
 | 07 | Build the secure, live demonstration dashboard | ToDo |
 | 08 | Add focused automated policy, state, and protocol tests | ToDo |
 | 09 | Verify local hosting and document Copilot/client integration | ToDo |
@@ -158,7 +158,8 @@ The table is the progress tracker. Each task includes a ready-to-use implementat
 
 ### Task 06 — Implement bounded audit and operational observability
 
-**Status:** ToDo  
+**Status:** Done
+
 **Depends on:** Tasks 04 and 05  
 **Scope:** Record real profile/control/tool events in sequence, correlate invocations, provide incremental/export views, redact sensitive data, and distinguish discovery from execution and policy verification.
 
